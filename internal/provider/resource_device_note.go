@@ -149,6 +149,7 @@ func (r *deviceNoteResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	applyDeviceNote(&state, out)
+	resp.Diagnostics.Append(setDeviceNoteIdentity(ctx, resp.Identity, state)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

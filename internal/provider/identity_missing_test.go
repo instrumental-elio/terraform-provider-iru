@@ -65,29 +65,34 @@ func TestRead_IDSpelling(t *testing.T) {
 		categoryType:       item(`{"id":"ab1","slug":null,"name":"Tools","icon":"app","description":null,"position":2}`),
 		customScriptType:   item(scriptJSON(smallConfiguration, `,"id":"ab1"`)),
 	} {
-		t.Run(string(typeName), func(t *testing.T) {
-			tf := typeName.terraform(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(answer))
-			}))
-			spelled := &tfprotov6.ResourceIdentityData{IdentityData: dynamic(t, attrs{"id": "AB1"}.valueOf(idObject))}
-			for name, req := range map[string]*tfprotov6.ImportResourceStateRequest{
-				"by ID":       {TypeName: tf.typeName, ID: "AB1"},
-				"by identity": {TypeName: tf.typeName, Identity: spelled},
-			} {
-				t.Run(name, func(t *testing.T) {
-					imported := tf.importState(req)
-					tf.expectReadsTwice(t, imported, "ab1")
-				})
-			}
+		typeName.expectSpellingAccepted(t, answer, "AB1", attrs{"id": "AB1"}, attrs{"id": "ab1"})
+	}
+	// The response of a note does not have the ID of its device.
+	typedResource("iru_device_note").expectSpellingAccepted(t, `{"note_id":"ab1","content":"Loaner"}`, "d1:AB1",
+		attrs{"device_id": "d1", "note_id": "AB1"}, attrs{"device_id": "d1", "note_id": "ab1"})
+}
+
+// expectSpellingAccepted imports an object by importID and by the identity spelled, from
+// an API that gives answer, and wants two reads after each to give the identity want.
+func (r typedResource) expectSpellingAccepted(t *testing.T, answer, importID string, spelled, want attrs) {
+	t.Helper()
+	tf := r.terraform(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(answer))
+	}))
+	identity := &tfprotov6.ResourceIdentityData{IdentityData: dynamic(t, spelled.valueOf(identityObject(spelled)))}
+	for name, req := range map[string]*tfprotov6.ImportResourceStateRequest{
+		"by ID":       {TypeName: tf.typeName, ID: importID},
+		"by identity": {TypeName: tf.typeName, Identity: identity},
+	} {
+		t.Run(string(r)+" "+name, func(t *testing.T) {
+			tf.expectReadsTwice(t, tf.importState(req), want)
 		})
 	}
 }
 
-var idObject = tftypes.Object{AttributeTypes: map[string]tftypes.Type{"id": tftypes.String}}
-
 // expectReadsTwice reads an imported resource and then what that read returned, as two
-// runs of Terraform do, and wants the identity id after each.
-func (tf typedTerraform) expectReadsTwice(t *testing.T, imported *tfprotov6.ImportedResource, id string) {
+// runs of Terraform do, and wants the identity want after each.
+func (tf typedTerraform) expectReadsTwice(t *testing.T, imported *tfprotov6.ImportedResource, want attrs) {
 	t.Helper()
 	state, identity, private := imported.State, imported.Identity, imported.Private
 	for range 2 {
@@ -98,7 +103,7 @@ func (tf typedTerraform) expectReadsTwice(t *testing.T, imported *tfprotov6.Impo
 			t.Fatal(err)
 		}
 		expectNoDiagnostics(t, resp.Diagnostics)
-		expectIdentity(t, resp.NewIdentity, attrs{"id": id})
+		expectIdentity(t, resp.NewIdentity, want)
 		state, identity, private = resp.NewState, resp.NewIdentity, resp.Private
 	}
 }
@@ -108,16 +113,22 @@ func expectIdentity(t *testing.T, got *tfprotov6.ResourceIdentityData, want attr
 	if got == nil || got.IdentityData == nil {
 		t.Fatal("no identity")
 	}
-	object := tftypes.Object{AttributeTypes: map[string]tftypes.Type{}}
-	for name := range want {
-		object.AttributeTypes[name] = tftypes.String
-	}
-	if _, isAssignment := want["library_item_id"]; isAssignment {
-		object.AttributeTypes["assignment_node_id"] = tftypes.String
-	}
+	object := identityObject(want)
 	identity, err := got.IdentityData.Unmarshal(object)
 	if err != nil {
 		t.Fatal(err)
 	}
 	expectValue(t, identity, want.valueOf(object))
+}
+
+// identityObject returns the type of the identity that a is a value of.
+func identityObject(a attrs) tftypes.Object {
+	object := tftypes.Object{AttributeTypes: map[string]tftypes.Type{}}
+	for name := range a {
+		object.AttributeTypes[name] = tftypes.String
+	}
+	if _, isAssignment := a["library_item_id"]; isAssignment {
+		object.AttributeTypes["assignment_node_id"] = tftypes.String
+	}
+	return object
 }
