@@ -1,0 +1,112 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// Shared requests for API v2, which wraps objects and lists in {"data": ...} and
+// paginates with a cursor in the Link header.
+
+const v2PageSize = "500"
+
+var linkPattern = regexp.MustCompile(`<([^>]*)>([^<]*)`)
+
+type dataEnvelope[T any] struct {
+	Data *T `json:"data"`
+}
+
+func getV2[T any](ctx context.Context, c *Client, path string) (*T, error) {
+	return requestV2[T](ctx, c, http.MethodGet, path, nil)
+}
+
+func patchV2[T any](ctx context.Context, c *Client, path string, body any) (*T, error) {
+	return requestV2[T](ctx, c, http.MethodPatch, path, body)
+}
+
+func requestV2[T any](ctx context.Context, c *Client, method, path string, body any) (*T, error) {
+	var env dataEnvelope[T]
+	if err := c.DoJSON(ctx, method, path, body, &env); err != nil {
+		return nil, err
+	}
+	if env.Data == nil {
+		return nil, fmt.Errorf("%s %s: response has no data", method, path)
+	}
+	return env.Data, nil
+}
+
+// listV2 returns the items of every page. path must not carry a query string.
+func listV2[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
+	q := url.Values{}
+	for key, values := range query {
+		q[key] = values
+	}
+	q.Set("limit", v2PageSize)
+
+	var all []T
+	seen := map[string]bool{}
+	for {
+		items, cursor, err := pageV2[T](ctx, c, path+"?"+q.Encode())
+		if err != nil {
+			return nil, fmt.Errorf("listing %s: %w", path, err)
+		}
+		all = append(all, items...)
+		if cursor == "" {
+			return all, nil
+		}
+		if seen[cursor] {
+			return nil, fmt.Errorf("listing %s: the API repeated a page cursor", path)
+		}
+		seen[cursor] = true
+		q.Set("cursor", cursor)
+	}
+}
+
+// pageV2 fetches one page and returns its items and the next cursor.
+func pageV2[T any](ctx context.Context, c *Client, pathAndQuery string) ([]T, string, error) {
+	var env dataEnvelope[[]T]
+	header, err := c.do(ctx, http.MethodGet, pathAndQuery, "", nil, &env)
+	if err != nil {
+		return nil, "", err
+	}
+	if env.Data == nil {
+		return nil, "", errors.New("response has no data")
+	}
+	cursor, err := nextCursor(header)
+	return *env.Data, cursor, err
+}
+
+// nextCursor returns the cursor of the rel="next" link, or "" on the last page.
+// Only the cursor is taken from the URL, so the token never goes to another host.
+func nextCursor(header http.Header) (string, error) {
+	links := strings.Join(header.Values("Link"), ",")
+	for _, match := range linkPattern.FindAllStringSubmatch(links, -1) {
+		if !strings.Contains(match[2], `rel="next"`) {
+			continue
+		}
+		next, err := url.Parse(match[1])
+		if err != nil {
+			return "", fmt.Errorf("parsing next page link: %w", err)
+		}
+		cursor := next.Query().Get("cursor")
+		if cursor == "" {
+			return "", errors.New("next page link has no cursor")
+		}
+		return cursor, nil
+	}
+	return "", nil
+}
+
+// dryRunV2 asks the API to validate a change without applying it.
+func (c *Client) dryRunV2(ctx context.Context, method, path string, body any) error {
+	separator := "?"
+	if containsQuery(path) {
+		separator = "&"
+	}
+	return c.DoJSON(ctx, method, path+separator+"dry_run=true", body, nil)
+}

@@ -65,13 +65,15 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, body, out inte
 		}
 		reqBody = b
 	}
-	return c.do(ctx, method, path, "application/json", reqBody, out)
+	_, err := c.do(ctx, method, path, "application/json", reqBody, out)
+	return err
 }
 
 // DoRaw performs a request with a caller-provided content type and raw body bytes.
 // Used for urlencoded (custom-apps, blueprints) and multipart (profiles) requests.
 func (c *Client) DoRaw(ctx context.Context, method, path, contentType string, body []byte, out interface{}) error {
-	return c.do(ctx, method, path, contentType, body, out)
+	_, err := c.do(ctx, method, path, contentType, body, out)
+	return err
 }
 
 // replayable reports whether a request can be sent again after a failure that may
@@ -84,87 +86,118 @@ func unknownOutcome(err error) error {
 		"check the tenant before applying again: %w", err)
 }
 
-func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out interface{}) error {
-	url := c.baseURL + path
-
+// do sends a request, retrying transient failures, decodes the response into out
+// and returns the response headers.
+func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out any) (http.Header, error) {
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
 			delay := time.Duration(math.Pow(2, float64(attempt-1))) * baseRetryDelay
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
+			if err := wait(ctx, delay); err != nil {
+				return nil, err
 			}
 		}
-
-		var reader io.Reader
-		if body != nil {
-			reader = bytes.NewReader(body)
-		}
-		req, err := http.NewRequestWithContext(ctx, method, url, reader)
+		req, err := c.newRequest(ctx, method, path, contentType, body)
 		if err != nil {
-			return fmt.Errorf("building request: %w", err)
+			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+c.token)
-		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", c.userAgent)
-		if contentType != "" && body != nil {
-			req.Header.Set("Content-Type", contentType)
-		}
-
-		resp, err := c.httpClient.Do(req)
-		if err != nil {
-			if !replayable(method) {
-				return unknownOutcome(err)
-			}
+		resp, retry, err := c.attempt(req)
+		if retry {
 			lastErr = err
-			continue // network error — retry
+			continue
 		}
-
-		respBody, err := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
 		if err != nil {
-			err = fmt.Errorf("reading response (status %d): %w", resp.StatusCode, err)
-			if !replayable(method) {
-				return unknownOutcome(err)
-			}
-			lastErr = err
-			continue // truncated response — retry
+			return nil, err
 		}
+		return resp.header, resp.decode(out)
+	}
+	return nil, fmt.Errorf("request failed after %d retries: %w", maxRetries, lastErr)
+}
 
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			lastErr = &APIError{StatusCode: resp.StatusCode, Body: string(respBody)}
-			if resp.StatusCode != http.StatusTooManyRequests && !replayable(method) {
-				return unknownOutcome(lastErr)
-			}
-			if ra := resp.Header.Get("Retry-After"); ra != "" {
-				if secs, perr := strconv.Atoi(ra); perr == nil {
-					select {
-					case <-ctx.Done():
-						return ctx.Err()
-					case <-time.After(time.Duration(secs) * time.Second):
-					}
-				}
-			}
-			continue // transient — retry
-		}
+func (c *Client) newRequest(ctx context.Context, method, path, contentType string, body []byte) (*http.Request, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	if err != nil {
+		return nil, fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", c.userAgent)
+	if contentType != "" && body != nil {
+		req.Header.Set("Content-Type", contentType)
+	}
+	return req, nil
+}
 
-		if resp.StatusCode == http.StatusNotFound {
-			return &NotFoundError{Body: string(respBody)}
+// attempt sends one request. retry reports that the failure in err is transient and
+// the request may be sent again; a Retry-After delay has then already been waited.
+func (c *Client) attempt(req *http.Request) (resp *response, retry bool, err error) {
+	resp, err = c.roundTrip(req)
+	if err != nil {
+		if !replayable(req.Method) {
+			return nil, false, unknownOutcome(err)
 		}
+		return nil, true, err // network error or truncated response
+	}
+	throttled := resp.status == http.StatusTooManyRequests
+	if !throttled && resp.status < 500 {
+		return resp, false, nil
+	}
+	apiErr := &APIError{StatusCode: resp.status, Body: string(resp.body)}
+	if !throttled && !replayable(req.Method) {
+		return nil, false, unknownOutcome(apiErr)
+	}
+	if secs, perr := strconv.Atoi(resp.header.Get("Retry-After")); perr == nil {
+		if err := wait(req.Context(), time.Duration(secs)*time.Second); err != nil {
+			return nil, false, err
+		}
+	}
+	return nil, true, apiErr
+}
 
-		if resp.StatusCode >= 400 {
-			return &APIError{StatusCode: resp.StatusCode, Body: string(respBody)}
-		}
+func (c *Client) roundTrip(req *http.Request) (*response, error) {
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, fmt.Errorf("reading response (status %d): %w", resp.StatusCode, err)
+	}
+	return &response{status: resp.StatusCode, header: resp.Header, body: body}, nil
+}
 
-		if out != nil && resp.StatusCode != http.StatusNoContent && len(respBody) > 0 {
-			if err := json.Unmarshal(respBody, out); err != nil {
-				return fmt.Errorf("decoding response: %w", err)
-			}
-		}
+func wait(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
 		return nil
 	}
+}
 
-	return fmt.Errorf("request failed after %d retries: %w", maxRetries, lastErr)
+type response struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+// decode maps error statuses to typed errors and unmarshals a success body into out.
+func (r *response) decode(out any) error {
+	if r.status == http.StatusNotFound {
+		return &NotFoundError{Body: string(r.body)}
+	}
+	if r.status >= 400 {
+		return &APIError{StatusCode: r.status, Body: string(r.body)}
+	}
+	if out != nil && r.status != http.StatusNoContent && len(r.body) > 0 {
+		if err := json.Unmarshal(r.body, out); err != nil {
+			return fmt.Errorf("decoding response: %w", err)
+		}
+	}
+	return nil
 }

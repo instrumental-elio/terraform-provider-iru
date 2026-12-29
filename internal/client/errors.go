@@ -1,8 +1,10 @@
 package client
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // APIError is a non-2xx response. Body is retained for diagnostics; callers should
@@ -13,7 +15,40 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
+	if message := problemMessage(e.Body); message != "" {
+		return fmt.Sprintf("iru API error: status=%d: %s", e.StatusCode, message)
+	}
 	return fmt.Sprintf("iru API error: status=%d body=%s", e.StatusCode, e.Body)
+}
+
+// problemMessage summarises an application/problem+json body as used by API v2.
+// It returns "" when body is not in that format.
+func problemMessage(body string) string {
+	var problem struct {
+		Errors []struct {
+			Title   string `json:"title"`
+			Detail  string `json:"detail"`
+			Pointer string `json:"pointer"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(body), &problem); err != nil {
+		return ""
+	}
+	var messages []string
+	for _, entry := range problem.Errors {
+		message := entry.Detail
+		if message == "" {
+			message = entry.Title
+		}
+		if message == "" {
+			continue
+		}
+		if entry.Pointer != "" {
+			message += " (" + entry.Pointer + ")"
+		}
+		messages = append(messages, message)
+	}
+	return strings.Join(messages, "; ")
 }
 
 // NotFoundError is a sentinel for 404 responses so Read can drop the resource from
