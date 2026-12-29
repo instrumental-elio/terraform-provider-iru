@@ -421,7 +421,9 @@ steps differ:
 - **Step 3:** also set the provider source to `dmcphearson/iru` in every
   `required_providers`, modules included.
 
-- **Step 4:** remove everything of the old provider:
+- **Step 4:** remove everything of the old provider. First check the output of
+  `terraform state list` for resources that this provider doesn't support, and
+  leave those out:
 
   ```shell
   terraform state pull > before-migration.tfstate
@@ -448,5 +450,5 @@ Coming from `MScottBlake/iru`, these differ:
   v1.
 - `iru_custom_profile`: `runs_on_vision` is `vision` in
   `install_on_device_families`.
-- ADE devices and integrations and Prism exports aren't supported yet. Exclude
-  them from the `state rm` in step 1 and keep them on the old provider.
+- ADE devices and integrations and Prism exports aren't supported yet. Leave
+  them out of the `state rm` in step 4 and keep them on the old provider.
