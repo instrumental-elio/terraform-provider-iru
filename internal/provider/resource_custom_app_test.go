@@ -81,13 +81,17 @@ func patchConfiguration(old, changed string) itemRequest {
 	return patchItem(`{"configuration":` + strings.Replace(fullAppConfiguration, old, changed, 1) + `}`)
 }
 
-// appUpdates are changes to fullApp with their request. Iru drops the fields of the
-// previous mode when a PATCH names the mode, so installer and install_enforcement are
-// always sent whole, without fields of another mode.
-var appUpdates = map[string]struct {
+// appUpdate is a change to an app with its request.
+type appUpdate struct {
 	changes attrs
 	want    itemRequest
-}{
+}
+
+// appUpdates are changes to fullApp. The API documents that a PATCH which names the mode
+// switches to that choice, so installer and install_enforcement are always sent whole,
+// without fields of another mode. That Iru then drops the fields of the previous mode has
+// not been confirmed on a tenant.
+var appUpdates = map[string]appUpdate{
 	"nothing": {nil, getItem()},
 	"name":    {attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
 	"icon_id": {attrs{"icon_id": nil}, patchItem(`{"icon_id":null}`)},
@@ -108,14 +112,28 @@ var appUpdates = map[string]struct {
 	"no postinstall_script": {attrs{"postinstall_script": nil}, patchConfiguration(`"exit 3"`, `null`)},
 }
 
+// smallAppUpdates are changes to smallApp, to a mode that has a field of its own.
+var smallAppUpdates = map[string]appUpdate{
+	"package to zip": {attrs{"installer": fullApp["installer"]},
+		patchItem(`{"configuration":` + appConfiguration(zipJSON, `{"mode":"install_once"}`) + `}`)},
+	"install_once to audit": {attrs{"install_enforcement": fullApp["install_enforcement"]},
+		patchItem(`{"configuration":` + appConfiguration(`{"mode":"package","file_id":"f1"}`, auditJSON) + `}`)},
+}
+
 func TestCustomApp_UpdateSendsOnlyChanges(t *testing.T) {
-	for name, tc := range appUpdates {
+	expectAppUpdates(t, appServer(fullAppConfiguration, fullFields), fullAppState, fullApp, appUpdates)
+	expectAppUpdates(t, appServer(smallAppConfiguration, ``), smallAppState, smallApp, smallAppUpdates)
+}
+
+// expectAppUpdates applies each update to the app that api has.
+func expectAppUpdates(t *testing.T, api *itemServer, state, config attrs, updates map[string]appUpdate) {
+	t.Helper()
+	for name, tc := range updates {
 		t.Run(name, func(t *testing.T) {
-			api := appServer(fullAppConfiguration, fullFields)
 			tf := customAppType.terraform(t, api)
-			state, _ := tf.apply(fullAppState, fullApp.with(tc.changes))
+			got, _ := tf.apply(state, config.with(tc.changes))
 			api.expectRequests(t, tc.want)
-			expectValue(t, state, tf.value(fullAppState.with(tc.changes)))
+			expectValue(t, got, tf.value(state.with(tc.changes)))
 		})
 	}
 }

@@ -86,7 +86,7 @@ func (d *customScriptsDataSource) Read(ctx context.Context, req datasource.ReadR
 
 	items, err := d.client.ListLibraryItems(ctx, customScriptItem)
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading custom scripts", err.Error())
+		resp.Diagnostics.AddError("Error reading custom scripts", hideBodies[customScriptModel](err))
 		return
 	}
 

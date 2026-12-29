@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -44,7 +45,7 @@ func (c *Client) postFile(ctx context.Context, url string, fields map[string]str
 		return fmt.Errorf("building upload form: %w", err)
 	}
 
-	body := io.MultiReader(bytes.NewReader(head), f, bytes.NewReader(tail))
+	body := io.MultiReader(bytes.NewReader(head), &sizedReader{f, info.Size()}, bytes.NewReader(tail))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
 	if err != nil {
 		return fmt.Errorf("building upload request: %w", err)
@@ -53,6 +54,23 @@ func (c *Client) postFile(ctx context.Context, url string, fields map[string]str
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("User-Agent", c.userAgent)
 	return c.sendForm(req)
+}
+
+var errSizeChanged = errors.New("the file could not be sent completely, because its size changed meanwhile")
+
+// sizedReader fails when Reader has more or fewer bytes than left.
+type sizedReader struct {
+	io.Reader
+	left int64
+}
+
+func (r *sizedReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.left -= int64(n)
+	if r.left < 0 || (err == io.EOF && r.left > 0) {
+		return 0, errSizeChanged
+	}
+	return n, err
 }
 
 // formAround returns the parts of a multipart form that go before and after the

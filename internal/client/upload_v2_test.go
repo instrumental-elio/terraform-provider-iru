@@ -2,9 +2,12 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -130,9 +133,11 @@ func TestWithoutCredentials(t *testing.T) {
 	for want, cause := range map[string]error{
 		"looking up":         &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: host}},
 		"connection refused": refused,
-		"failed":             x509.HostnameError{Certificate: &x509.Certificate{}, Host: host},
-		"deadline exceeded":  context.DeadlineExceeded,
-		"context canceled":   context.Canceled,
+		"certificate": &tls.CertificateVerificationError{
+			Err: x509.HostnameError{Certificate: &x509.Certificate{}, Host: host}},
+		"connection to storage failed": errors.New("remote error from " + host),
+		"deadline exceeded":            context.DeadlineExceeded,
+		"context canceled":             context.Canceled,
 	} {
 		got := withoutCredentials(&url.Error{Op: "Post", URL: "https://" + host + "/signed-path", Err: cause}).Error()
 		if !strings.Contains(got, want) || strings.Contains(got, host) || strings.Contains(got, "192.0.2.1") {
@@ -213,6 +218,42 @@ func TestCreateUpload_StorageFailures(t *testing.T) {
 			err := failingUpload(context.Background(), t, ticket, noPoll(t))
 			expectUploadError(t, err, tc.url, "up-1", tc.want)
 		})
+	}
+}
+
+// The certificate of the test server is not trusted.
+func TestCreateUpload_UntrustedCertificate(t *testing.T) {
+	storage := httptest.NewUnstartedServer(http.NotFoundHandler())
+	storage.Config.ErrorLog = log.New(io.Discard, "", 0)
+	storage.StartTLS()
+	t.Cleanup(storage.Close)
+	err := failingUpload(context.Background(), t, ticketJSON("s3_presigned_post", storage.URL), noPoll(t))
+	expectUploadError(t, err, strings.TrimPrefix(storage.URL, "https://"), "up-1", "certificate")
+}
+
+// Storage cuts the file short once the request has started. The file is larger than
+// what the connection buffers.
+func TestCreateUpload_FileShrinks(t *testing.T) {
+	path := writeTempFile(t, "a.bin", "")
+	if err := os.Truncate(path, 64<<20); err != nil {
+		t.Fatal(err)
+	}
+	storage := storageServer(t, func(_ http.ResponseWriter, r *http.Request) {
+		if err := os.Truncate(path, 0); err != nil {
+			t.Error(err)
+		}
+		_, _ = io.Copy(io.Discard, r.Body)
+	})
+	c := uploadAPI(t, ticketJSON("s3_presigned_post", storage.URL), noPoll(t))
+	_, err := c.CreateUpload(context.Background(), "webclip_icon", "a.bin", path)
+	expectUploadError(t, err, storage.URL, "up-1", "size changed")
+}
+
+func TestSizedReader(t *testing.T) {
+	for content, want := range map[string]error{"ab": errSizeChanged, "abc": nil, "abcd": errSizeChanged} {
+		if _, err := io.ReadAll(&sizedReader{strings.NewReader(content), 3}); !errors.Is(err, want) {
+			t.Errorf("%q: error = %v, want %v", content, err, want)
+		}
 	}
 }
 

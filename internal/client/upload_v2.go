@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -113,10 +114,14 @@ func withoutCredentials(err error) error {
 // transportCause says what kind of failure err is. The errors of the net and tls
 // packages name the host, so only texts known to have none are kept.
 func transportCause(err error) error {
-	for _, ended := range []error{context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(err, ended) {
-			return ended
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, errSizeChanged} {
+		if errors.Is(err, known) {
+			return known
 		}
+	}
+	var certificateErr *tls.CertificateVerificationError
+	if errors.As(err, &certificateErr) {
+		return errors.New("the certificate of the storage host could not be verified")
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {

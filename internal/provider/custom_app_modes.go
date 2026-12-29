@@ -11,8 +11,9 @@ import (
 )
 
 // The two objects of a custom app whose fields depend on their mode. The API refuses a
-// field of another mode, even null. When a PATCH names the mode, Iru replaces the object,
-// so no field of the previous mode stays.
+// field of another mode, even null. The API documents that a PATCH which names the mode
+// switches to that choice, so the provider always sends the mode with all its fields. That
+// Iru then drops the fields of the previous mode has not been confirmed on a tenant.
 
 const (
 	installerZip    = "zip"

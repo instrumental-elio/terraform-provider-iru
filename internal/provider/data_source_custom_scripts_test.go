@@ -1,10 +1,13 @@
 package provider
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -42,6 +45,23 @@ func TestCustomScriptsDataSource(t *testing.T) {
 			expectResults(t, state.Raw, want, names)
 			if query != "/api/v2/library-items?type=custom_script" {
 				t.Errorf("listed %s", query)
+			}
+		})
+	}
+}
+
+// Such a detail may quote a part of the script or profile.
+func TestDataSources_HideBodyDetails(t *testing.T) {
+	for field, d := range map[string]datasource.DataSource{
+		"audit_script": NewCustomScriptsDataSource(), "mobileconfig": NewCustomProfilesDataSource(),
+	} {
+		t.Run(field, func(t *testing.T) {
+			srv := httptest.NewServer(refuseAll(
+				`{"errors":[{"detail":"near 'rm x'","pointer":"/configuration/` + field + `"}]}`))
+			t.Cleanup(srv.Close)
+			got := fmt.Sprint(dataSourceResponse(t, d, srv, nil).Diagnostics)
+			if !strings.Contains(got, "details hidden (/configuration/"+field+")") || strings.Contains(got, "rm x") {
+				t.Errorf("diagnostics = %s", got)
 			}
 		})
 	}

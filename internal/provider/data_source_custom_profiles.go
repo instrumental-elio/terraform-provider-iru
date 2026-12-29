@@ -89,7 +89,7 @@ func (d *customProfilesDataSource) Read(ctx context.Context, req datasource.Read
 
 	items, err := d.client.ListLibraryItems(ctx, customProfileItem)
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading custom profiles", err.Error())
+		resp.Diagnostics.AddError("Error reading custom profiles", hideBodies[customProfileModel](err))
 		return
 	}
 

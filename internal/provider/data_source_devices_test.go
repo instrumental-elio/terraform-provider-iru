@@ -17,6 +17,15 @@ import (
 // readDataSource runs Read with the given config attributes; the rest are null.
 func readDataSource(t *testing.T, d datasource.DataSource, srv *httptest.Server, set map[string]any) (tfsdk.State, bool) {
 	t.Helper()
+	resp := dataSourceResponse(t, d, srv, set)
+	if resp.Diagnostics.HasError() {
+		t.Log(resp.Diagnostics)
+	}
+	return resp.State, !resp.Diagnostics.HasError()
+}
+
+func dataSourceResponse(t *testing.T, d datasource.DataSource, srv *httptest.Server, set map[string]any) *datasource.ReadResponse {
+	t.Helper()
 	ctx := context.Background()
 	d.(datasource.DataSourceWithConfigure).Configure(ctx,
 		datasource.ConfigureRequest{ProviderData: client.New(srv.URL, "test-token", "test")}, &datasource.ConfigureResponse{})
@@ -38,10 +47,7 @@ func readDataSource(t *testing.T, d datasource.DataSource, srv *httptest.Server,
 	cfg.Raw = state.Raw
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sr.Schema, Raw: cfg.Raw}}
 	d.Read(ctx, datasource.ReadRequest{Config: cfg}, resp)
-	if resp.Diagnostics.HasError() {
-		t.Log(resp.Diagnostics)
-	}
-	return resp.State, !resp.Diagnostics.HasError()
+	return resp
 }
 
 func serve(t *testing.T, pages map[string]string) *httptest.Server {
