@@ -39,8 +39,8 @@ func (d *libraryItemsDataSource) Metadata(ctx context.Context, req datasource.Me
 func (d *libraryItemsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Look up library items of every type, optionally filtered by type and name. Use the " +
-			"returned `id` in blueprint assignments and assignment maps. It includes the types with their own " +
-			"resources and the types that Terraform cannot manage.\n\n" +
+			"returned `id` in blueprint assignments and assignment maps. It includes the types that " +
+			"`iru_library_item` cannot manage.\n\n" +
 			"This data source uses Iru API v2, which Iru labels Preview, so it may change.",
 		Attributes: map[string]schema.Attribute{
 			"type": schema.StringAttribute{
@@ -64,7 +64,10 @@ func (d *libraryItemsDataSource) Schema(ctx context.Context, req datasource.Sche
 						"is_active": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the item is active."},
 						"manageable": schema.BoolAttribute{Computed: true,
 							MarkdownDescription: "Whether the Iru API returns the configuration of the item. If false, " +
-								"the item can only be managed in the Iru console."},
+								"`iru_library_item` cannot manage it, for example because its type has its own resource " +
+								"or only the Iru console manages it. True does not promise that it can: custom apps, " +
+								"profiles and scripts have their own resources, and no resource takes " +
+								"`windows_custom_script`."},
 					},
 				},
 			},

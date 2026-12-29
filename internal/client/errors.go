@@ -1,9 +1,11 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -78,3 +80,27 @@ type TransportError struct {
 func (e *TransportError) Error() string { return e.Err.Error() }
 
 func (e *TransportError) Unwrap() error { return e.Err }
+
+// AffectsEveryRequest reports whether err says nothing about the requested object, so
+// that other requests are likely to fail too: Iru did not answer or not as an API does,
+// or it refused the token.
+func AffectsEveryRequest(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests:
+			return true
+		}
+		return apiErr.StatusCode >= http.StatusInternalServerError
+	}
+	var transportErr *TransportError
+	if errors.As(err, &transportErr) {
+		return true
+	}
+	for _, general := range []error{errDecode, errNoData, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, general) {
+			return true
+		}
+	}
+	return false
+}

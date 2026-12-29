@@ -106,6 +106,7 @@ type localProvider struct {
 
 func (p localProvider) Configure(_ context.Context, _ provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	resp.ResourceData = p.client
+	resp.ListResourceData = p.client
 }
 
 // terraform sends the requests Terraform core would for one resource type.

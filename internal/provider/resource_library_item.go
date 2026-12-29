@@ -39,23 +39,7 @@ func (r *libraryItemResource) Metadata(ctx context.Context, req resource.Metadat
 
 func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a library item of any type that Iru API v2 can manage, such as an Auto App, " +
-			"FileVault or Passport. Custom apps, profiles and scripts have their own resources.\n\n" +
-			"~> **Destroying this resource deletes the item from Iru.** Set `prevent_destroy` on imported items.\n\n" +
-			"This resource uses Iru API v2, which Iru labels Preview, so it may change.\n\n" +
-			"**What is managed.** Only what you write. A field left out of `configuration`, `self_service` or " +
-			"`liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing " +
-			"it. A wrong field is refused only at apply, because the API has no dry run for library items.\n\n" +
-			"**Types.** The Iru API does not return the configuration of some types, such as `mac_managed_os`. Manage " +
-			"those in the Iru console; the `iru_library_items` data source finds their IDs and marks them with " +
-			"`manageable = false`. `windows_custom_script` is not supported, because the API never returns its script.\n\n" +
-			"**Secrets** go in `configuration_wo`, which needs Terraform 1.11 or later and is never stored. It takes " +
-			"any ephemeral value: a variable with `ephemeral = true`, or an ephemeral resource of another provider, " +
-			"such as one that reads a secret store.\n\n" +
-			"- They are sent on create, whenever `configuration` changes, and when `configuration_wo_version` " +
-			"changes. Terraform does not notice a changed secret by itself, so change the version with it.\n" +
-			"- An import stores everything that Iru returns, except the secrets that the provider knows. A secret " +
-			"in free-form configuration, such as a `custom_settings` payload, enters state.",
+		MarkdownDescription: libraryItemDescription(),
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -65,7 +49,8 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 			"type": schema.StringAttribute{
 				Required: true,
 				MarkdownDescription: "Type of the item as named by the Iru API, such as `auto_app` or `filevault`. " +
-					"Changing it replaces the item. A `legacy_passcode` item can be imported but not created.",
+					"Changing it replaces the item: the old one is deleted first, and Iru can still refuse the " +
+					"new one, so set `prevent_destroy`. A `legacy_passcode` item can be imported but not created.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"name": schema.StringAttribute{
@@ -93,7 +78,7 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 				Computed: true,
 				MarkdownDescription: "ID of the catalog entry that the item installs, such as the app of an Auto App. " +
 					"Required to create an `auto_app`, `tvos_managed_os` or `windows_managed_os`. Changing it " +
-					"replaces the item. Removing it changes nothing, but keep it configured: without it the item " +
+					"replaces the item, with the same risk as for `type`. Removing it changes nothing, but keep it configured: without it the item " +
 					"cannot be created again, for example by a replacement.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),

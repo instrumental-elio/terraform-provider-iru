@@ -112,6 +112,36 @@ func TestLibraryItem_NameOnCatalogItem(t *testing.T) {
 	api.expectRequests(t)
 }
 
+// An imported item has no trace of its secret, which the next change may clear.
+func TestLibraryItem_WarnsOfMissingSecrets(t *testing.T) {
+	imported := airplayState.with(attrs{"configuration_wo_version": nil})
+	config := airplay.with(attrs{"configuration_wo": nil, "configuration_wo_version": nil})
+	changed := attrs{"configuration": `{"security":{"mode":"x"}}`}
+	for name, tc := range map[string]struct {
+		prior, config attrs
+		want          string // text of the warning, or "" for none
+	}{
+		"configuration changed": {imported, config.with(changed), "security/password"},
+		"configuration unknown": {imported, config.with(attrs{"configuration": unknown}), "security/password"},
+		"with secrets":          {imported, airplay.with(changed), ""},
+		"unknown secrets":       {imported, config.with(changed).with(attrs{"configuration_wo": unknown, "configuration_wo_version": 1}), ""},
+		"other attribute":       {imported, config.with(attrs{"name": "New"}), ""},
+		"other spelling":        {imported, config.with(attrs{"configuration": `{ "security": {"mode":"password"} }`}), ""},
+		"configuration removed": {imported, config.with(attrs{"configuration": nil}), ""},
+		"new item":              {nil, config, ""},
+		"type without secrets":  {screensaverState, screensaver.with(changed), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, diags := newItemTerraform(t, &itemServer{}).plan(tc.prior, tc.config)
+			if tc.want == "" {
+				expectNoDiagnostics(t, diags)
+				return
+			}
+			expectDiagnostic(t, diags, isWarning, tc.want)
+		})
+	}
+}
+
 func TestLibraryItem_UpdateKeepsID(t *testing.T) {
 	api := &itemServer{item: itemJSON("screensaver", `{"idle":5}`, `,"id":"other"`)}
 	state, diags := newItemTerraform(t, api).apply(screensaverState.with(attrs{"name": "Old"}), screensaver)

@@ -3,13 +3,13 @@
 page_title: "iru_library_items Data Source - iru"
 subcategory: ""
 description: |-
-  Look up library items of every type, optionally filtered by type and name. Use the returned id in blueprint assignments and assignment maps. It includes the types with their own resources and the types that Terraform cannot manage.
+  Look up library items of every type, optionally filtered by type and name. Use the returned id in blueprint assignments and assignment maps. It includes the types that iru_library_item cannot manage.
   This data source uses Iru API v2, which Iru labels Preview, so it may change.
 ---
 
 # iru_library_items (Data Source)
 
-Look up library items of every type, optionally filtered by type and name. Use the returned `id` in blueprint assignments and assignment maps. It includes the types with their own resources and the types that Terraform cannot manage.
+Look up library items of every type, optionally filtered by type and name. Use the returned `id` in blueprint assignments and assignment maps. It includes the types that `iru_library_item` cannot manage.
 
 This data source uses Iru API v2, which Iru labels Preview, so it may change.
 
@@ -26,10 +26,10 @@ output "filevault_id" {
   value = one(data.iru_library_items.filevault.results).id
 }
 
-# Items that can only be managed in the Iru console.
+# Items that iru_library_item cannot manage, because the API returns no configuration.
 data "iru_library_items" "all" {}
 
-output "console_only" {
+output "not_manageable" {
   value = [for i in data.iru_library_items.all.results : i.name if !i.manageable]
 }
 ```
@@ -53,6 +53,6 @@ Read-Only:
 
 - `id` (String) Library item ID.
 - `is_active` (Boolean) Whether the item is active.
-- `manageable` (Boolean) Whether the Iru API returns the configuration of the item. If false, the item can only be managed in the Iru console.
+- `manageable` (Boolean) Whether the Iru API returns the configuration of the item. If false, `iru_library_item` cannot manage it, for example because its type has its own resource or only the Iru console manages it. True does not promise that it can: custom apps, profiles and scripts have their own resources, and no resource takes `windows_custom_script`.
 - `name` (String) Item name. For a catalog item, the name that the catalog sets.
 - `type` (String) Item type.

@@ -28,6 +28,8 @@ func hasOwnResource(itemType string) (resourceName string, ok bool) {
 	return resourceName, ok
 }
 
+const cannotMerge = "Cannot merge configuration_wo into configuration"
+
 func (r *libraryItemResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var config libraryItemModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
@@ -79,7 +81,7 @@ func (m *libraryItemModel) checkJSON() diag.Diagnostics {
 			continue
 		}
 		// null turns off a feature. It means nothing for a configuration.
-		if canonicalText(*field.value) == jsonNull && (field.name == "self_service" || field.name == "liftoff") {
+		if strings.TrimSpace(field.value.ValueString()) == jsonNull && (field.name == "self_service" || field.name == "liftoff") {
 			continue
 		}
 		object, err := client.MergeJSON(json.RawMessage(field.value.ValueString()), nil)
@@ -93,7 +95,7 @@ func (m *libraryItemModel) checkJSON() diag.Diagnostics {
 	}
 	if !diags.HasError() {
 		diags.Append(m.checkSecrets()...)
-		diags.Append(m.checkNulls()...)
+		diags.Append(m.checkMerge()...)
 	}
 	return diags
 }
@@ -116,23 +118,45 @@ func (m *libraryItemModel) checkSecrets() diag.Diagnostics {
 	return diags
 }
 
-// checkNulls refuses a null in configuration for a value in configuration_wo. Iru then
-// holds that value, so a read would store it, and no plan would be empty again.
-func (m *libraryItemModel) checkNulls() diag.Diagnostics {
+// checkMerge refuses secrets that cannot be merged into configuration, and a null in
+// configuration for one of them. Iru then holds the secret, so a read would store it,
+// and no plan would be empty again.
+func (m *libraryItemModel) checkMerge() diag.Diagnostics {
 	var diags diag.Diagnostics
 	if !isKnown(m.Configuration) || !isKnown(m.ConfigurationWO) {
 		return diags
 	}
-	paths, err := client.ReplacedNulls(
-		json.RawMessage(m.Configuration.ValueString()), json.RawMessage(m.ConfigurationWO.ValueString()))
+	configuration, secrets := json.RawMessage(m.Configuration.ValueString()), json.RawMessage(m.ConfigurationWO.ValueString())
+	_, err := client.MergeJSON(configuration, secrets)
+	var paths []string
+	if err == nil {
+		paths, err = client.ReplacedNulls(configuration, secrets)
+	}
 	if err != nil {
-		diags.AddAttributeError(path.Root("configuration"), "Invalid JSON", err.Error())
+		diags.AddAttributeError(path.Root("configuration_wo"), cannotMerge, err.Error())
 	}
 	if len(paths) > 0 {
 		diags.AddAttributeError(path.Root("configuration"), "Null in configuration for a secret",
 			fmt.Sprintf("Leave out of configuration what configuration_wo sets, instead of writing null: %s.",
 				strings.Join(paths, ", ")))
 	}
+	return diags
+}
+
+// warnOfMissingSecrets warns when a changed configuration is sent without the secrets
+// that the item may have: Iru never returns them, so nothing else shows that they are
+// missing, and Iru may clear them. m is the plan of an item that exists.
+func (m *libraryItemModel) warnOfMissingSecrets(prior, config *libraryItemModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	fields := client.SecretFields(m.Type.ValueString())
+	unchanged := m.Configuration.IsNull() || sameJSON(m.Configuration, prior.Configuration)
+	if unchanged || len(fields) == 0 || !config.ConfigurationWO.IsNull() {
+		return diags
+	}
+	diags.AddAttributeWarning(path.Root("configuration_wo"), "Secrets may be cleared",
+		fmt.Sprintf("The configuration of this item changes, and its type can have secrets that Terraform does "+
+			"not know: %s. Add those that the item uses to configuration_wo. Otherwise Iru may clear them.",
+			strings.Join(fields, ", ")))
 	return diags
 }
 
@@ -168,6 +192,8 @@ func (r *libraryItemResource) ModifyPlan(ctx context.Context, req resource.Modif
 	if prior == nil || !plan.Type.Equal(prior.Type) {
 		resp.Diagnostics.Append(checkCreatable(plan.Type, config.CatalogEntryID)...)
 		catalogEntryID = config.CatalogEntryID
+	} else {
+		resp.Diagnostics.Append(plan.warnOfMissingSecrets(prior, config)...)
 	}
 	resp.Diagnostics.Append(checkName(config.Name, catalogEntryID)...)
 	if config.Name.IsNull() && isKnown(catalogEntryID) {

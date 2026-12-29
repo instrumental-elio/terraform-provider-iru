@@ -15,6 +15,7 @@ var libraryItemValidation = map[string]struct {
 	"null for a sent secret":   {attrs{"type": "airplay_security", "configuration": `{"security":{"password":null}}`, "configuration_wo": `{"security":{"password":"hunter2"}}`, "configuration_wo_version": 1}, "security/password"},
 	"null for unlisted secret": {attrs{"configuration": `{"list":[{"a":1},{"token":null}]}`, "configuration_wo": `{"list":[{},{"token":"hunter2"}]}`, "configuration_wo_version": 1}, "list/1/token"},
 	"null above a secret":      {attrs{"configuration": `{"proxy":null}`, "configuration_wo": `{"proxy":{"password":"hunter2"}}`, "configuration_wo_version": 1}, "writing null: proxy."},
+	"arrays of two lengths":    {attrs{"configuration": `{"users":[{"a":1},{"a":2}]}`, "configuration_wo": `{"users":[{"password":"hunter2"}]}`, "configuration_wo_version": 1}, "/users: they have 2 and 1 elements"},
 	"null and other secrets":   {attrs{"configuration": `{"a":null,"b":null}`, "configuration_wo": `{"b":null,"c":"hunter2"}`, "configuration_wo_version": 1}, ""},
 	"null and unknown secrets": {attrs{"configuration": `{"a":null}`, "configuration_wo": unknown, "configuration_wo_version": 1}, ""},
 	"name and catalog entry":   {attrs{"catalog_entry_id": "e1"}, "label"},
@@ -129,6 +130,38 @@ func TestLibraryItem_CreateNeedsCatalogEntry(t *testing.T) {
 			expectDiagnostic(t, diags, isError, want)
 			expectValue(t, state, noItem)
 			api.expectRequests(t)
+		})
+	}
+}
+
+func TestLibraryItem_NumbersComparedByValue(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state, config string
+		same          bool
+	}{
+		"decimals":           {`{"a":[1.0]}`, `{"a":[1]}`, true},
+		"exponent":           {`{"a":1e-7}`, `{"a":0.0000001}`, true},
+		"last digit":         {`{"a":9007199254740993}`, `{"a":9007199254740992}`, false},
+		"null and missing":   {`{"a":1}`, `{"a":1,"b":null}`, false},
+		"number and text":    {`{"a":1}`, `{"a":"1"}`, false},
+		"longer array":       {`{"a":[1]}`, `{"a":[1,2]}`, false},
+		"other key":          {`{"a":null}`, `{"b":null}`, false},
+		"object and a value": {`{"a":{}}`, `{"a":null}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &itemServer{item: itemJSON("screensaver", tc.state, ``)}
+			tf := newItemTerraform(t, api)
+			prior := screensaverState.with(attrs{"configuration": tc.state})
+			config := screensaver.with(attrs{"configuration": tc.config})
+			planned, diags := tf.plan(prior, config)
+			expectNoDiagnostics(t, diags)
+			want, request := prior, getItem()
+			if !tc.same {
+				want, request = config.with(attrs{"id": "i1"}), patchItem(`{"configuration":`+tc.config+`}`)
+			}
+			expectValue(t, planned, want.value())
+			_, _ = tf.applyConfig(prior.value(), planned, config.value())
+			api.expectRequests(t, request)
 		})
 	}
 }

@@ -182,11 +182,15 @@ func (a attrs) stateValue() tftypes.Value {
 	return a.value()
 }
 
-// apply plans config and applies the plan.
+// apply plans config and applies the plan. A warning of the plan is not checked.
 func (tf itemTerraform) apply(prior, config attrs) (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
 	planned, diags := tf.plan(prior, config)
-	expectNoDiagnostics(tf.t, diags)
+	for _, d := range diags {
+		if d.Severity == tfprotov6.DiagnosticSeverityError {
+			tf.t.Fatalf("plan: %s: %s", d.Summary, d.Detail)
+		}
+	}
 	return tf.applyConfig(prior.stateValue(), planned, config.value())
 }
 

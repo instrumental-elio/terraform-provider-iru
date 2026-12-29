@@ -75,19 +75,11 @@ func changedJSON(planned, prior types.String) json.RawMessage {
 }
 
 // sameJSON reports whether a and b hold the same document. Unlike a comparison with
-// Iru, it tells a null field from a missing one: adding a null clears a field.
+// Iru, it tells a null field from a missing one: adding a null clears a field. Texts
+// that are not JSON are the same only if they are equal.
 func sameJSON(a, b types.String) bool {
-	return a.IsNull() == b.IsNull() && canonicalText(a) == canonicalText(b)
-}
-
-// canonicalText returns text that is not a JSON object as it is, without the spaces
-// around it.
-func canonicalText(value types.String) string {
-	text := strings.TrimSpace(value.ValueString())
-	if object, err := client.MergeJSON(json.RawMessage(text), nil); err == nil {
-		return string(object)
-	}
-	return text
+	return a.Equal(b) || a.IsNull() == b.IsNull() &&
+		client.EqualJSON(json.RawMessage(a.ValueString()), json.RawMessage(b.ValueString()))
 }
 
 // keepEquivalentJSON plans the state value when the configuration holds the same

@@ -91,7 +91,7 @@ func (m *libraryItemModel) refresh(item *client.LibraryItem) (libraryItemModel, 
 	if !item.Manageable() {
 		diags.AddError("Library item cannot be managed",
 			fmt.Sprintf("The Iru API does not expose the configuration of items of type %q, so item %s "+
-				"cannot be imported. Manage it in the Iru console.", item.Type, item.ID))
+				"cannot be imported as iru_library_item.", item.Type, item.ID))
 	}
 	return current, diags
 }
@@ -223,7 +223,7 @@ func (m *libraryItemModel) changesFrom(ctx context.Context, prior libraryItemMod
 	in.Liftoff = changedJSON(m.Liftoff, prior.Liftoff)
 	var err error
 	if in.Configuration, err = m.changedConfiguration(prior, secrets); err != nil {
-		diags.AddAttributeError(path.Root("configuration_wo"), "Cannot merge configuration_wo into configuration", err.Error())
+		diags.AddAttributeError(path.Root("configuration_wo"), cannotMerge, err.Error())
 	}
 	return in, diags
 }

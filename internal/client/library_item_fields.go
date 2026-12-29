@@ -2,6 +2,8 @@ package client
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -113,3 +115,10 @@ func visitFields(value any, segments []string, path string, visit func(object ma
 		}
 	}
 }
+
+// SecretFields returns the paths of the secret fields of itemType, written as those of
+// SecretPaths, with "*" for every element of an array.
+func SecretFields(itemType string) []string { return slices.Clone(secretFields[itemType]) }
+
+// TypesWithSecrets returns the item types that have secret fields, sorted.
+func TypesWithSecrets() []string { return slices.Sorted(maps.Keys(secretFields)) }

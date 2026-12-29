@@ -4,30 +4,45 @@ page_title: "iru_library_item Resource - iru"
 subcategory: ""
 description: |-
   Manages a library item of any type that Iru API v2 can manage, such as an Auto App, FileVault or Passport. Custom apps, profiles and scripts have their own resources.
-  ~> Destroying this resource deletes the item from Iru. Set prevent_destroy on imported items.
+  ~> Destroying this resource deletes the item from Iru. So does a change that replaces it: the old item is deleted first, and Iru can still refuse the new one. Set prevent_destroy, above all on imported items.
   This resource uses Iru API v2, which Iru labels Preview, so it may change.
   What is managed. Only what you write. A field left out of configuration, self_service or liftoff keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. A wrong field is refused only at apply, because the API has no dry run for library items.
-  Types. The Iru API does not return the configuration of some types, such as mac_managed_os. Manage those in the Iru console; the iru_library_items data source finds their IDs and marks them with manageable = false. windows_custom_script is not supported, because the API never returns its script.
+  Types. The Iru API does not return the configuration of every item. This resource cannot manage the others, for example types that have their own resource or that only the Iru console manages. The iru_library_items data source finds their IDs and marks them with manageable = false. windows_custom_script is not supported either, because the API never returns its script.
   Secrets go in configuration_wo, which needs Terraform 1.11 or later and is never stored. It takes any ephemeral value: a variable with ephemeral = true, or an ephemeral resource of another provider, such as one that reads a secret store.
-  They are sent on create, whenever configuration changes, and when configuration_wo_version changes. Terraform does not notice a changed secret by itself, so change the version with it.An import stores everything that Iru returns, except the secrets that the provider knows. A secret in free-form configuration, such as a custom_settings payload, enters state.
+  They are sent on create, whenever configuration changes, and when configuration_wo_version changes. Terraform does not notice a changed secret by itself, so change the version with it.An import stores everything that Iru returns, except the secrets that the provider knows. A secret in free-form configuration, such as a custom_settings payload, enters state.An import does not show whether the item has a secret. Add it to configuration_wo before you change configuration, because Iru may otherwise clear it. The plan warns about this.
+  The provider knows these secret fields, where * stands for every element of an array:
+  airplay_security: security/passwordethernet: authentication/credentials/password, identity_certificate/password, identity_certificate/challenge, identity_certificate/certificate_data, proxy/passwordlaps: users/*/initial_passwordliftoff: exit_passwordlogin_window: auto_login/passwordpassport: authentication/client_secretrecovery_password: password/value, legacy_passwordsscep: shared/challengesso_extension: platform_sso/registration_token
 ---
 
 # iru_library_item (Resource)
 
 Manages a library item of any type that Iru API v2 can manage, such as an Auto App, FileVault or Passport. Custom apps, profiles and scripts have their own resources.
 
-~> **Destroying this resource deletes the item from Iru.** Set `prevent_destroy` on imported items.
+~> **Destroying this resource deletes the item from Iru.** So does a change that replaces it: the old item is deleted first, and Iru can still refuse the new one. Set `prevent_destroy`, above all on imported items.
 
 This resource uses Iru API v2, which Iru labels Preview, so it may change.
 
 **What is managed.** Only what you write. A field left out of `configuration`, `self_service` or `liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. A wrong field is refused only at apply, because the API has no dry run for library items.
 
-**Types.** The Iru API does not return the configuration of some types, such as `mac_managed_os`. Manage those in the Iru console; the `iru_library_items` data source finds their IDs and marks them with `manageable = false`. `windows_custom_script` is not supported, because the API never returns its script.
+**Types.** The Iru API does not return the configuration of every item. This resource cannot manage the others, for example types that have their own resource or that only the Iru console manages. The `iru_library_items` data source finds their IDs and marks them with `manageable = false`. `windows_custom_script` is not supported either, because the API never returns its script.
 
 **Secrets** go in `configuration_wo`, which needs Terraform 1.11 or later and is never stored. It takes any ephemeral value: a variable with `ephemeral = true`, or an ephemeral resource of another provider, such as one that reads a secret store.
 
 - They are sent on create, whenever `configuration` changes, and when `configuration_wo_version` changes. Terraform does not notice a changed secret by itself, so change the version with it.
 - An import stores everything that Iru returns, except the secrets that the provider knows. A secret in free-form configuration, such as a `custom_settings` payload, enters state.
+- An import does not show whether the item has a secret. Add it to `configuration_wo` before you change `configuration`, because Iru may otherwise clear it. The plan warns about this.
+
+The provider knows these secret fields, where `*` stands for every element of an array:
+
+- `airplay_security`: `security/password`
+- `ethernet`: `authentication/credentials/password`, `identity_certificate/password`, `identity_certificate/challenge`, `identity_certificate/certificate_data`, `proxy/password`
+- `laps`: `users/*/initial_password`
+- `liftoff`: `exit_password`
+- `login_window`: `auto_login/password`
+- `passport`: `authentication/client_secret`
+- `recovery_password`: `password/value`, `legacy_passwords`
+- `scep`: `shared/challenge`
+- `sso_extension`: `platform_sso/registration_token`
 
 ## Example Usage
 
@@ -123,13 +138,13 @@ resource "iru_library_item" "passport" {
 
 ### Required
 
-- `type` (String) Type of the item as named by the Iru API, such as `auto_app` or `filevault`. Changing it replaces the item. A `legacy_passcode` item can be imported but not created.
+- `type` (String) Type of the item as named by the Iru API, such as `auto_app` or `filevault`. Changing it replaces the item: the old one is deleted first, and Iru can still refuse the new one, so set `prevent_destroy`. A `legacy_passcode` item can be imported but not created.
 
 ### Optional
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Required to create an `auto_app`, `tvos_managed_os` or `windows_managed_os`. Changing it replaces the item. Removing it changes nothing, but keep it configured: without it the item cannot be created again, for example by a replacement.
+- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Required to create an `auto_app`, `tvos_managed_os` or `windows_managed_os`. Changing it replaces the item, with the same risk as for `type`. Removing it changes nothing, but keep it configured: without it the item cannot be created again, for example by a replacement.
 - `configuration` (String) Settings of the item as a JSON object, written with `jsonencode` and the field names of the Iru API. Secrets are refused here and go in `configuration_wo`. Leave out what `configuration_wo` sets, instead of writing null; any other null is sent to Iru. An import stores every value that Iru returns, except the secrets that the provider knows.
 
   A field left out keeps its value in Iru, with two exceptions. The API replaces a nested object as a whole when the field that chooses its kind, such as `mode`, is present, and it replaces arrays as a whole. Write those completely.

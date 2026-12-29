@@ -8,9 +8,9 @@ output "filevault_id" {
   value = one(data.iru_library_items.filevault.results).id
 }
 
-# Items that can only be managed in the Iru console.
+# Items that iru_library_item cannot manage, because the API returns no configuration.
 data "iru_library_items" "all" {}
 
-output "console_only" {
+output "not_manageable" {
   value = [for i in data.iru_library_items.all.results : i.name if !i.manageable]
 }

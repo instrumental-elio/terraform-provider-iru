@@ -7,88 +7,15 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math/big"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// Comparison and rewriting of the JSON objects of library items. Numbers keep
-// their text, and errors name paths, never values, which may be secrets.
+// Rewriting of the JSON objects of library items. Numbers keep their text, and errors
+// name paths, never values, which may be secrets.
 
 var pointerEscaper = strings.NewReplacer("~", "~0", "/", "~1")
-
-// FirstMismatch returns the path of the first field of want that got does not
-// have with the same value, or "" when got contains want. A null or an absent
-// document in got equals a missing field. A difference of the whole value is "/".
-func FirstMismatch(want, got json.RawMessage) (string, error) {
-	wanted, err := decodeNumbers(want)
-	if err != nil {
-		return "", err
-	}
-	var actual any
-	if len(got) > 0 {
-		if actual, err = decodeNumbers(got); err != nil {
-			return "", err
-		}
-	}
-	path, found := mismatch(wanted, actual, "")
-	if found && path == "" {
-		return "/", nil
-	}
-	return path, nil
-}
-
-// mismatch walks want in key order and returns the path of the first difference.
-func mismatch(want, got any, path string) (string, bool) {
-	switch w := want.(type) {
-	case map[string]any:
-		return objectMismatch(w, got, path)
-	case []any:
-		return arrayMismatch(w, got, path)
-	case json.Number:
-		g, ok := got.(json.Number)
-		return path, !ok || !equalNumber(w, g)
-	default: // string, bool or null
-		return path, want != got
-	}
-}
-
-func objectMismatch(want map[string]any, got any, path string) (string, bool) {
-	object, ok := got.(map[string]any)
-	if !ok {
-		return path, true
-	}
-	for _, key := range slices.Sorted(maps.Keys(want)) {
-		if p, found := mismatch(want[key], object[key], path+"/"+pointerEscaper.Replace(key)); found {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-func arrayMismatch(want []any, got any, path string) (string, bool) {
-	array, ok := got.([]any)
-	if !ok || len(array) != len(want) {
-		return path, true
-	}
-	for i := range want {
-		if p, found := mismatch(want[i], array[i], path+"/"+strconv.Itoa(i)); found {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-// equalNumber compares by value and without rounding.
-func equalNumber(a, b json.Number) bool {
-	x, okX := new(big.Rat).SetString(a.String())
-	y, okY := new(big.Rat).SetString(b.String())
-	if !okX || !okY { // an exponent too large to expand
-		return a == b
-	}
-	return x.Cmp(y) == 0
-}
 
 // ProjectJSON returns value limited to the fields that shape has, at any depth. Array
 // elements beyond those of shape take the shape of its last one. A value that shape
