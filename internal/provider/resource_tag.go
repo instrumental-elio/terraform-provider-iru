@@ -37,7 +37,9 @@ func (r *tagResource) Metadata(ctx context.Context, req resource.MetadataRequest
 
 func (r *tagResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an Iru Tag, used to organize and scope devices, blueprints, and library items.",
+		MarkdownDescription: "Manages an Iru Tag, used to organize and scope devices, blueprints, and library " +
+			"items (Iru API v2, Preview). Destroying it removes the tag from every device. Iru refuses that while a " +
+			"rule of an assignment map or of Blueprint Routing uses the tag.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -46,7 +48,7 @@ func (r *tagResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Name of the tag.",
+				MarkdownDescription: "Name of the tag: unique, 50 characters at most and without a comma. A new name renames the tag in place.",
 			},
 		},
 	}
@@ -88,8 +90,7 @@ func (r *tagResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// The Iru Tags API has no GET-by-id endpoint; list and match on id.
-	out, err := r.client.GetTagByID(ctx, state.ID.ValueString())
+	out, err := r.client.GetTag(ctx, state.ID.ValueString())
 	if err != nil {
 		if client.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)

@@ -6,9 +6,9 @@ description: |-
 
 # {{ .ProviderShortName }} Provider
 
-~> **Community provider, not an official Iru release.** It is built and maintained
-independently, and is not affiliated with, endorsed by or supported by Iru (formerly
-Kandji).
+~> **Community provider, not an official Iru release.** It is built and
+maintained independently, and is not affiliated with, endorsed by or supported
+by Iru (formerly Kandji).
 
 {{ .Description | trimspace }}
 
@@ -18,12 +18,13 @@ Kandji).
 
 ## Authentication
 
-Set `IRU_API_URL` and `IRU_API_TOKEN` in the environment (preferred), or the `api_url`
-and `api_token` provider arguments.
+Set `IRU_API_URL` and `IRU_API_TOKEN` in the environment (preferred), or the
+`api_url` and `api_token` provider arguments.
 
-Keep the token out of plaintext: never put `api_token` in a `.tf` file, and load the
-environment variable from a secret store. With [direnv](https://direnv.net), a
-`.envrc` in your Terraform repo loads it when you `cd` in and unloads it when you leave.
+Keep the token out of plaintext: never put `api_token` in a `.tf` file, and load
+the environment variable from a secret store. With [direnv](https://direnv.net),
+a `.envrc` in your Terraform repo loads it when you `cd` in and unloads it when
+you leave.
 
 From 1Password (needs the `op` CLI):
 
@@ -39,27 +40,29 @@ From the macOS Keychain, after storing it once with
 export IRU_API_TOKEN="$(security find-generic-password -a "$USER" -s iru-api-token -w)"
 ```
 
-Run `direnv allow` once. In CI, set `IRU_API_TOKEN` from the CI system's secret store.
+Run `direnv allow` once. In CI, set `IRU_API_TOKEN` from the CI system's secret
+store.
 
 ## API token permissions
 
-Iru API tokens are scoped per endpoint, and a missing permission shows up as a 403
-error. Enable only what you use; names are as they appear on the token's Permissions
-page.
+Iru API tokens are scoped per endpoint, and a missing permission shows up as a
+403 error. Enable only what you use; names are as they appear on the token's
+Permissions page.
 
 | Resource or data source | Permissions |
 |---|---|
-| `iru_tag`, `iru_tags` | Tags Management: Create Tag, Update Tag, List Tags, Delete Tag |
+| `iru_tag`, `iru_tags` | API v2: List Tags, Get a Tag, Create a Tag, Update a Tag, Delete a Tag |
 | `iru_blueprint`, `iru_blueprints` | Blueprints Management: Create, Update, Get, List and Delete Blueprint |
 | `iru_blueprint_assignment`, `iru_blueprint_library_items` | Blueprints Management: Assign, Remove and List Library Items |
 | `iru_blueprint_assignment_map` | API v2: List Blueprints, Get a Blueprint, Update a Blueprint |
 | `iru_library_item` | API v2: List Library Items, Get a Library Item, Create a Library Item, Update a Library Item, Delete a Library Item |
 | `iru_library_items` | API v2: List Library Items |
-| `iru_custom_script`, `iru_custom_scripts` | Custom Scripts: all |
-| `iru_custom_profile`, `iru_custom_profiles` | Custom Profiles: all |
-| `iru_custom_app` | Custom Apps: all |
+| `iru_custom_script`, `iru_custom_scripts` | API v2: the operations of `iru_library_item` |
+| `iru_custom_profile`, `iru_custom_profiles` | API v2: the operations of `iru_library_item` |
+| `iru_custom_app` | API v2: the operations of `iru_library_item` |
+| `iru_upload` | API v2: Create an upload, Retrieve an upload |
 | `iru_in_house_app` | In-house Apps: all |
-| `iru_self_service_categories` | Self Service: List Self Service Categories |
+| `iru_self_service_categories` | API v2: List Self Service categories |
 | `iru_devices`, `iru_device` (data source) | Device Information: Device list, Device ID |
 | `iru_device_details` | Device Information: Device details |
 | `iru_device` (resource) | Device Information: Device list, Device ID, Update a device |
@@ -71,8 +74,8 @@ page.
 The rows marked API v2 (Preview) name the operations that the provider calls.
 The names of their permissions have not been confirmed.
 
-To adopt devices read-only, leave out Update a device: imports and plans still work,
-and no apply can change a device. `terraform query` uses the same permissions as the
-resource it lists.
+To adopt devices read-only, leave out Update a device: imports and plans still
+work, and no apply can change a device. `terraform query` uses the same
+permissions as the resource it lists.
 
 {{ .SchemaMarkdown | trimspace }}

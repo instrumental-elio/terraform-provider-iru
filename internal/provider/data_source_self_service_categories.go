@@ -39,7 +39,8 @@ func (d *selfServiceCategoriesDataSource) Metadata(ctx context.Context, req data
 
 func (d *selfServiceCategoriesDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Look up Iru Self Service categories, optionally filtered by name. " +
+		MarkdownDescription: "Look up Iru Self Service categories, optionally filtered by name (Iru API v2, " +
+			"Preview). They come in display order, and include the built-in sections. " +
 			"Use the returned `id` for `self_service.category_id` on scripts and apps.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{

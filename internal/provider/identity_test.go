@@ -91,7 +91,7 @@ func TestTagRead_PopulatesNullIdentity(t *testing.T) {
 	ctx := context.Background()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"count":1,"results":[{"id":"abc","name":"prod"}]}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"abc","name":"prod"}}`))
 	}))
 	t.Cleanup(srv.Close)
 

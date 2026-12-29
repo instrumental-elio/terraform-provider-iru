@@ -27,7 +27,7 @@ func TestDoJSON_SendsBearerAndDecodes(t *testing.T) {
 	}))
 
 	var out Tag
-	if err := c.DoJSON(context.Background(), "GET", "/api/v1/tags/abc", nil, &out); err != nil {
+	if err := c.DoJSON(context.Background(), "GET", "/x", nil, &out); err != nil {
 		t.Fatalf("DoJSON: %v", err)
 	}
 	if out.ID != "abc" || out.Name != "n" {
@@ -84,22 +84,12 @@ func TestListAll_Paginates(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"count":302,"results":[{"id":"a","name":"a"},{"id":"b","name":"b"}]}`))
 	}))
-	tags, err := c.ListTags(context.Background())
+	tags, err := listAll[Tag](context.Background(), c, "/api/v1/things")
 	if err != nil {
-		t.Fatalf("ListTags: %v", err)
+		t.Fatalf("listAll: %v", err)
 	}
 	if len(tags) != 302 {
 		t.Errorf("got %d tags, want 302", len(tags))
-	}
-}
-
-func TestGetTagByID_NotFoundWhenAbsent(t *testing.T) {
-	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"count":1,"results":[{"id":"a","name":"a"}]}`))
-	}))
-	_, err := c.GetTagByID(context.Background(), "missing")
-	if !IsNotFound(err) {
-		t.Fatalf("expected NotFound for absent tag, got %v", err)
 	}
 }
 

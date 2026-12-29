@@ -3,12 +3,12 @@
 page_title: "iru_tag Resource - iru"
 subcategory: ""
 description: |-
-  Manages an Iru Tag, used to organize and scope devices, blueprints, and library items.
+  Manages an Iru Tag, used to organize and scope devices, blueprints, and library items (Iru API v2, Preview). Destroying it removes the tag from every device. Iru refuses that while a rule of an assignment map or of Blueprint Routing uses the tag.
 ---
 
 # iru_tag (Resource)
 
-Manages an Iru Tag, used to organize and scope devices, blueprints, and library items.
+Manages an Iru Tag, used to organize and scope devices, blueprints, and library items (Iru API v2, Preview). Destroying it removes the tag from every device. Iru refuses that while a rule of an assignment map or of Blueprint Routing uses the tag.
 
 ## Example Usage
 
@@ -23,7 +23,7 @@ resource "iru_tag" "engineering" {
 
 ### Required
 
-- `name` (String) Name of the tag.
+- `name` (String) Name of the tag: unique, 50 characters at most and without a comma. A new name renames the tag in place.
 
 ### Read-Only
 

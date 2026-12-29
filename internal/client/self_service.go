@@ -2,12 +2,14 @@ package client
 
 import "context"
 
-// ListSelfServiceCategories returns the tenant's Self Service categories. This
-// endpoint returns a flat JSON array (not a paginated envelope).
+// SelfServiceCategory is a Self Service category of API v2 (Preview).
+type SelfServiceCategory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ListSelfServiceCategories returns every category in display order, including the
+// built-in sections.
 func (c *Client) ListSelfServiceCategories(ctx context.Context) ([]SelfServiceCategory, error) {
-	var out []SelfServiceCategory
-	if err := c.DoJSON(ctx, "GET", "/api/v1/self-service/categories", nil, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return listV2[SelfServiceCategory](ctx, c, "/api/v2/self-service/categories", nil)
 }

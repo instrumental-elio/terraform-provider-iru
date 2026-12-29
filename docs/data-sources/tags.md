@@ -3,12 +3,12 @@
 page_title: "iru_tags Data Source - iru"
 subcategory: ""
 description: |-
-  Look up Iru tags, optionally filtered by name.
+  Look up Iru tags, optionally filtered by name (Iru API v2, Preview).
 ---
 
 # iru_tags (Data Source)
 
-Look up Iru tags, optionally filtered by name.
+Look up Iru tags, optionally filtered by name (Iru API v2, Preview).
 
 ## Example Usage
 

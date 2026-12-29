@@ -124,6 +124,7 @@ func TestLibraryItem_WarnsOfMissingSecrets(t *testing.T) {
 		"configuration changed": {imported, config.with(changed), "security/password"},
 		"configuration unknown": {imported, config.with(attrs{"configuration": unknown}), "security/password"},
 		"with secrets":          {imported, airplay.with(changed), ""},
+		"declared without any":  {imported, config.with(changed).with(attrs{"configuration_wo": `{}`, "configuration_wo_version": 1}), ""},
 		"unknown secrets":       {imported, config.with(changed).with(attrs{"configuration_wo": unknown, "configuration_wo_version": 1}), ""},
 		"other attribute":       {imported, config.with(attrs{"name": "New"}), ""},
 		"other spelling":        {imported, config.with(attrs{"configuration": `{ "security": {"mode":"password"} }`}), ""},

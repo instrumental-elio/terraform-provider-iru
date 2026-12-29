@@ -26,7 +26,7 @@ func fakeTenant(t *testing.T) *client.Client {
 		"/api/v1/devices":                           `[{"device_id":"d1","device_name":"Mac","serial_number":"C02","user":"","tags":["eng"]}]`,
 		"/api/v1/blueprint-routing/":                `{"enrollment_code":{"code":"123456","is_active":true}}`,
 		"/api/v1/devices/d1/notes":                  `[{"note_id":"n1","content":"<p>Loaner</p>","author":"Admin"}]`,
-		"/api/v1/tags":                              `{"count":1,"results":[{"id":"t1","name":"Eng"}]}`,
+		"/api/v2/tags":                              `{"data":[{"id":"t1","name":"Eng"}]}`,
 		"/api/v2/library-items?type=custom_script":  `{"data":[` + helloScript + `]}`,
 		"/api/v2/library-items/s1":                  `{"data":` + helloScript + `}`,
 		"/api/v2/library-items?type=custom_profile": `{"data":[` + wifiProfile + `]}`,

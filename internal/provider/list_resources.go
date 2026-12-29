@@ -19,7 +19,7 @@ func NewTagListResource() list.ListResource {
 			if err != nil {
 				return nil, err
 			}
-			// Tags have no GET-by-id and the list item is the whole object.
+			// The list item is the whole object, so a tag is not read again.
 			var out []listEntry
 			for _, t := range tags {
 				if filter != "" && t.Name != filter {

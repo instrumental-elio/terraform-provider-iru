@@ -1,48 +1,48 @@
 package client
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+)
 
-const tagsPath = "/api/v1/tags"
+const tagsPath = "/api/v2/tags"
 
-// CreateTag creates a tag.
+// Tag is a tag of API v2 (Preview). Its name is unique in the tenant.
+type Tag struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name"`
+}
+
+func tagPath(id string) string { return tagsPath + "/" + url.PathEscape(id) }
+
+// CreateTag creates a tag. The returned tag always has an ID.
 func (c *Client) CreateTag(ctx context.Context, in Tag) (*Tag, error) {
-	var out Tag
-	if err := c.DoJSON(ctx, "POST", tagsPath, in, &out); err != nil {
-		return nil, err
+	tag, err := requestV2[Tag](ctx, c.DoJSON, http.MethodPost, tagsPath, in)
+	if err == nil && tag.ID == "" {
+		return nil, fmt.Errorf("the tag may exist, so check Iru before applying again: %w", errNoID)
 	}
-	return &out, nil
+	return tag, err
 }
 
-// ListTags returns all tags (paginated). The Iru API has no GET-by-id for tags,
-// so callers refresh by listing and matching on id.
+// GetTag reads one tag.
+func (c *Client) GetTag(ctx context.Context, id string) (*Tag, error) {
+	return getV2[Tag](ctx, c, tagPath(id))
+}
+
+// ListTags returns every tag.
 func (c *Client) ListTags(ctx context.Context) ([]Tag, error) {
-	return listAll[Tag](ctx, c, tagsPath)
+	return listV2[Tag](ctx, c, tagsPath, nil)
 }
 
-// UpdateTag patches a tag by id.
+// UpdateTag renames a tag.
 func (c *Client) UpdateTag(ctx context.Context, id string, in Tag) (*Tag, error) {
-	var out Tag
-	if err := c.DoJSON(ctx, "PATCH", tagsPath+"/"+id, in, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return requestV2[Tag](ctx, c.DoJSON, http.MethodPatch, tagPath(id), in)
 }
 
-// DeleteTag removes a tag by id.
+// DeleteTag removes a tag from Iru and from every device. Iru refuses it while a rule of
+// an assignment map or of Blueprint Routing uses the tag.
 func (c *Client) DeleteTag(ctx context.Context, id string) error {
-	return c.DoJSON(ctx, "DELETE", tagsPath+"/"+id, nil, nil)
-}
-
-// GetTagByID lists tags and returns the one matching id, or a NotFoundError.
-func (c *Client) GetTagByID(ctx context.Context, id string) (*Tag, error) {
-	tags, err := c.ListTags(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for i := range tags {
-		if tags[i].ID == id {
-			return &tags[i], nil
-		}
-	}
-	return nil, &NotFoundError{Body: "tag " + id + " not found"}
+	return c.DoJSON(ctx, http.MethodDelete, tagPath(id), nil, nil)
 }

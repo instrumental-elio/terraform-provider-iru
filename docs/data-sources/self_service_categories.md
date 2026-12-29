@@ -3,12 +3,12 @@
 page_title: "iru_self_service_categories Data Source - iru"
 subcategory: ""
 description: |-
-  Look up Iru Self Service categories, optionally filtered by name. Use the returned id for self_service.category_id on scripts and apps.
+  Look up Iru Self Service categories, optionally filtered by name (Iru API v2, Preview). They come in display order, and include the built-in sections. Use the returned id for self_service.category_id on scripts and apps.
 ---
 
 # iru_self_service_categories (Data Source)
 
-Look up Iru Self Service categories, optionally filtered by name. Use the returned `id` for `self_service.category_id` on scripts and apps.
+Look up Iru Self Service categories, optionally filtered by name (Iru API v2, Preview). They come in display order, and include the built-in sections. Use the returned `id` for `self_service.category_id` on scripts and apps.
 
 ## Example Usage
 

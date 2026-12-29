@@ -39,7 +39,7 @@ func (d *tagsDataSource) Metadata(ctx context.Context, req datasource.MetadataRe
 
 func (d *tagsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Look up Iru tags, optionally filtered by name.",
+		MarkdownDescription: "Look up Iru tags, optionally filtered by name (Iru API v2, Preview).",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
 				Optional:            true,
