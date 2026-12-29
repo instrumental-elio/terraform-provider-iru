@@ -10,15 +10,14 @@ import (
 	"testing"
 )
 
-func respond(status int, body string) http.HandlerFunc {
+func respond(body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}
 }
 
 func TestGetV2_UnwrapsData(t *testing.T) {
-	c := newTestClient(t, respond(http.StatusOK, `{"data":{"id":"a","name":"n"}}`))
+	c := newTestClient(t, respond(`{"data":{"id":"a","name":"n"}}`))
 	tag, err := getV2[Tag](context.Background(), c, "/api/v2/x/a")
 	if err != nil {
 		t.Fatalf("getV2: %v", err)
@@ -29,7 +28,7 @@ func TestGetV2_UnwrapsData(t *testing.T) {
 }
 
 func TestGetV2_MissingDataIsAnError(t *testing.T) {
-	c := newTestClient(t, respond(http.StatusOK, `{}`))
+	c := newTestClient(t, respond(`{}`))
 	if tag, err := getV2[Tag](context.Background(), c, "/api/v2/x/a"); err == nil {
 		t.Fatalf("want an error, got %+v", tag)
 	}
