@@ -132,6 +132,8 @@ func (r *blueprintAssignmentResource) Read(ctx context.Context, req resource.Rea
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Set first: the framework wants an identity even when the resource is gone.
+	resp.Diagnostics.Append(setAssignmentIdentity(ctx, resp.Identity, state)...)
 	assigned, err := r.client.IsLibraryItemAssigned(ctx, state.BlueprintID.ValueString(), state.LibraryItemID.ValueString())
 	if err != nil {
 		if client.IsNotFound(err) {
@@ -147,7 +149,6 @@ func (r *blueprintAssignmentResource) Read(ctx context.Context, req resource.Rea
 	}
 	state.ID = types.StringValue(assignmentID(state))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	resp.Diagnostics.Append(setAssignmentIdentity(ctx, resp.Identity, state)...)
 }
 
 // Update never runs: every attribute is RequiresReplace.

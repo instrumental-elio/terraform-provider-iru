@@ -137,6 +137,8 @@ func (r *deviceNoteResource) Read(ctx context.Context, req resource.ReadRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Set first: the framework wants an identity even when the resource is gone.
+	resp.Diagnostics.Append(setDeviceNoteIdentity(ctx, resp.Identity, state)...)
 	out, err := r.client.GetDeviceNote(ctx, state.DeviceID.ValueString(), state.NoteID.ValueString())
 	if err != nil {
 		if client.IsNotFound(err) {
@@ -148,7 +150,6 @@ func (r *deviceNoteResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 	applyDeviceNote(&state, out)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	resp.Diagnostics.Append(setDeviceNoteIdentity(ctx, resp.Identity, state)...)
 }
 
 func (r *deviceNoteResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
