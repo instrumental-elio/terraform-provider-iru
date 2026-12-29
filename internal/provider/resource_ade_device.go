@@ -29,8 +29,6 @@ var (
 // unpadded matches text without space around it. The length has its own check.
 var unpadded = regexp.MustCompile(`(?s)^(\S(.*\S)?)?$`)
 
-const errUpdateEnrolled = "Cannot change an enrolled ADE device"
-
 func NewADEDeviceResource() resource.Resource { return &adeDeviceResource{} }
 
 // adeDeviceResource adopts a device that Apple Business Manager assigned to Iru, until the
@@ -63,11 +61,13 @@ func (r *adeDeviceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"blueprint, user, asset tag and tags apply when it enrolls (Iru API v2, Preview).\n\n" +
 			"Devices come from Apple Business Manager, so this resource **cannot create them**: import one by its ADE " +
 			"device ID, which `iru_ade_devices` finds by serial number. **Destroy only removes the device from " +
-			"Terraform state**; nothing changes in Iru.\n\n" +
+			"Terraform state**; nothing changes in Iru. If a device is gone from Iru, the plan shows it as one to add, and " +
+			"the apply fails: remove its block.\n\n" +
 			"~> **Use it only until the device enrolls.** From then on Iru refuses changes through ADE, and " +
 			"`iru_device` manages the device. A plan then shows a warning and keeps the settings as they are in the " +
-			"state, so other changes are not blocked: import the device into `iru_device` by its `device_id`, and " +
-			"remove this resource. An enrolled device cannot be imported here.\n\n" +
+			"state. If your configuration equals them, there is nothing to apply. **If it differs, the difference " +
+			"stays, and its apply fails** until you remove this resource. So import the device into `iru_device` by " +
+			"its `device_id`, and remove this resource. An enrolled device cannot be imported here.\n\n" +
 			"Every setting is declared: one that you leave out is cleared in Iru. When `device_assignment` or " +
 			"`ade_library_item_id` changes, Iru sends a new enrollment profile to Apple in the background. The apply " +
 			"does not wait for it; see `last_assignment_result` in `iru_ade_devices` for the result.",
@@ -167,7 +167,7 @@ func (r *adeDeviceResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 	if state.hasEnrolled() {
-		resp.Diagnostics.AddError(errUpdateEnrolled, enrolledHelp(state.DeviceID))
+		resp.Diagnostics.AddError("Cannot change an enrolled ADE device", enrolledHelp(state.DeviceID))
 		return
 	}
 	changes, diags := plan.changesFrom(ctx, state)
@@ -178,7 +178,7 @@ func (r *adeDeviceResource) Update(ctx context.Context, req resource.UpdateReque
 	_, err := r.client.UpdateADEDevice(ctx, state.ID.ValueString(), changes)
 	var refusal *client.APIError
 	if errors.As(err, &refusal) && refusal.StatusCode == http.StatusConflict {
-		resp.Diagnostics.AddError(errUpdateEnrolled, enrolledHelp(state.DeviceID)+"\n\n"+err.Error())
+		resp.Diagnostics.AddError("Error updating ADE device", conflictHelp+"\n\n"+err.Error())
 		return
 	}
 	if err != nil {

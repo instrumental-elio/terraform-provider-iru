@@ -4,8 +4,8 @@ page_title: "iru_ade_device Resource - iru"
 subcategory: ""
 description: |-
   Prepares a device of Automated Device Enrollment (ADE) that has not enrolled yet: its blueprint, user, asset tag and tags apply when it enrolls (Iru API v2, Preview).
-  Devices come from Apple Business Manager, so this resource cannot create them: import one by its ADE device ID, which iru_ade_devices finds by serial number. Destroy only removes the device from Terraform state; nothing changes in Iru.
-  ~> Use it only until the device enrolls. From then on Iru refuses changes through ADE, and iru_device manages the device. A plan then shows a warning and keeps the settings as they are in the state, so other changes are not blocked: import the device into iru_device by its device_id, and remove this resource. An enrolled device cannot be imported here.
+  Devices come from Apple Business Manager, so this resource cannot create them: import one by its ADE device ID, which iru_ade_devices finds by serial number. Destroy only removes the device from Terraform state; nothing changes in Iru. If a device is gone from Iru, the plan shows it as one to add, and the apply fails: remove its block.
+  ~> Use it only until the device enrolls. From then on Iru refuses changes through ADE, and iru_device manages the device. A plan then shows a warning and keeps the settings as they are in the state. If your configuration equals them, there is nothing to apply. If it differs, the difference stays, and its apply fails until you remove this resource. So import the device into iru_device by its device_id, and remove this resource. An enrolled device cannot be imported here.
   Every setting is declared: one that you leave out is cleared in Iru. When device_assignment or ade_library_item_id changes, Iru sends a new enrollment profile to Apple in the background. The apply does not wait for it; see last_assignment_result in iru_ade_devices for the result.
 ---
 
@@ -13,9 +13,9 @@ description: |-
 
 Prepares a device of Automated Device Enrollment (ADE) that has not enrolled yet: its blueprint, user, asset tag and tags apply when it enrolls (Iru API v2, Preview).
 
-Devices come from Apple Business Manager, so this resource **cannot create them**: import one by its ADE device ID, which `iru_ade_devices` finds by serial number. **Destroy only removes the device from Terraform state**; nothing changes in Iru.
+Devices come from Apple Business Manager, so this resource **cannot create them**: import one by its ADE device ID, which `iru_ade_devices` finds by serial number. **Destroy only removes the device from Terraform state**; nothing changes in Iru. If a device is gone from Iru, the plan shows it as one to add, and the apply fails: remove its block.
 
-~> **Use it only until the device enrolls.** From then on Iru refuses changes through ADE, and `iru_device` manages the device. A plan then shows a warning and keeps the settings as they are in the state, so other changes are not blocked: import the device into `iru_device` by its `device_id`, and remove this resource. An enrolled device cannot be imported here.
+~> **Use it only until the device enrolls.** From then on Iru refuses changes through ADE, and `iru_device` manages the device. A plan then shows a warning and keeps the settings as they are in the state. If your configuration equals them, there is nothing to apply. **If it differs, the difference stays, and its apply fails** until you remove this resource. So import the device into `iru_device` by its `device_id`, and remove this resource. An enrolled device cannot be imported here.
 
 Every setting is declared: one that you leave out is cleared in Iru. When `device_assignment` or `ade_library_item_id` changes, Iru sends a new enrollment profile to Apple in the background. The apply does not wait for it; see `last_assignment_result` in `iru_ade_devices` for the result.
 

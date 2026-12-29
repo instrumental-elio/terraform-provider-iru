@@ -22,8 +22,10 @@ type adeDeviceModel struct {
 }
 
 // adeDeviceFrom returns device as Iru has it, also if it has enrolled. An empty list of
-// tags is null, as in a configuration without tags.
+// tags is null, as in a configuration without tags, and so is an empty asset tag, which
+// Iru has on some devices.
 func adeDeviceFrom(ctx context.Context, device client.ADEDevice) (adeDeviceModel, diag.Diagnostics) {
+	emptyAsNull(&device.AssetTag)
 	m := adeDeviceModel{
 		ID:               types.StringValue(device.ID),
 		DeviceAssignment: types.ObjectNull(deviceAssignmentTypes),
@@ -83,12 +85,13 @@ func (m *adeDeviceModel) changesFrom(ctx context.Context, prior adeDeviceModel) 
 	return in, diags
 }
 
-// enrolledHelp says what to do with a device that has enrolled. deviceID may be null.
+// enrolledHelp says what to do with the device that has enrolled as deviceID.
 func enrolledHelp(deviceID types.String) string {
-	id := "its device ID, the device_id in the data source iru_ade_devices"
-	if isKnown(deviceID) {
-		id = "its device ID " + deviceID.ValueString()
-	}
 	return "Iru takes no more changes to this device through ADE, because it has enrolled. Manage it with iru_device " +
-		"instead: import it there by " + id + ", and remove its iru_ade_device, which changes nothing in Iru."
+		"instead: import it there by its device ID " + deviceID.ValueString() + ", and remove its iru_ade_device, " +
+		"which changes nothing in Iru."
 }
+
+// conflictHelp explains a 409, for which an enrollment is only the likely reason.
+const conflictHelp = "Iru refused the change, as it does once a device has enrolled. Run a plan: if the device has " +
+	"enrolled, a warning says so and how to move it to iru_device."

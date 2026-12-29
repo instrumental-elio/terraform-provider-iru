@@ -53,6 +53,19 @@ func TestADEDevice_ImportPlansNothing(t *testing.T) {
 	}
 }
 
+// Iru stores no asset tag as "" on some devices, which a configuration cannot say.
+func TestADEDevice_EmptyAssetTag(t *testing.T) {
+	device, empty := adeDevice("e1", "EXAMPLE001"), ""
+	device.AssetTag = &empty
+	api := serveADEDevices(device)
+	tf := adeDeviceType.terraform(t, api)
+	imported, diags := tf.importByID("e1")
+	expectNoDiagnostics(t, diags)
+	expectValue(t, imported, tf.value(deviceState(plainDevice)))
+	tf.expectSettled(deviceState(plainDevice), plainDevice)
+	api.expectRequests(t, getADEDevice("e1"), getADEDevice("e1"))
+}
+
 func TestADEDevice_Update(t *testing.T) {
 	for name, tc := range map[string]struct {
 		changes attrs
@@ -141,10 +154,20 @@ func TestADEDevice_EnrolledRefusals(t *testing.T) {
 	expectValue(t, kept, tf.value(known))
 	api.expectRequests(t)
 
-	// The device enrolled after the plan.
-	kept, diags = tf.apply(fullDeviceState, config)
-	expectDiagnostic(t, diags, isError, "iru_device")
-	expectDiagnostic(t, diags, isError, "This device has enrolled.")
+}
+
+// Iru answers 409 when the device enrolled after the plan, but maybe for another reason.
+func TestADEDevice_UpdateConflict(t *testing.T) {
+	api := serveADEDevices(enrolled(fullADEDevice()))
+	tf := adeDeviceType.terraform(t, api)
+	kept, diags := tf.apply(fullDeviceState, fullDeviceConfig.with(attrs{"asset_tag": "IT-0043"}))
+	for _, text := range []string{"Error updating ADE device", "Iru refused the change, as it does once a device has enrolled",
+		"iru_device", "This device has enrolled."} {
+		expectDiagnostic(t, diags, isError, text)
+	}
+	if strings.Contains(diags[0].Detail, "because it has enrolled") {
+		t.Errorf("the enrollment is stated as certain: %s", diags[0].Detail)
+	}
 	expectValue(t, kept, tf.value(fullDeviceState))
 	api.expectRequests(t, patchADEDevice("e1", `{"asset_tag":"IT-0043"}`))
 }

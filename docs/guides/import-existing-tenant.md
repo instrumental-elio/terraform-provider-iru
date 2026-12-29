@@ -462,20 +462,27 @@ integration. Use `iru_ade_device` for the exceptions.
    To adopt many, list `iru_ade_device`, which returns only devices that have not
    enrolled.
 
+   **An enrolled device in an `import` block fails the whole plan.** If a device
+   enrolls before you apply the import, remove its `import` block and its
+   resource, then plan again.
+
 2. Check the settings. All of them are declared: one that you leave out is
    cleared in Iru. If the blueprint of the device was deleted, the generated
-   config has no `device_assignment`, and you must add one.
+   config has `device_assignment = null`, which is not valid: set one.
 
 3. After an apply that changes `device_assignment` or `ade_library_item_id`, Iru
    sends a new enrollment profile to Apple in the background. The apply does not
    wait for it. Look at `last_assignment_result` in `iru_ade_devices` before you
    hand out the device: null means that Apple has not answered yet.
 
-When the device enrolls, plans show a warning and no difference, so nothing else
-is blocked. Then move it to `iru_device`:
+When the device enrolls, plans show a warning and keep the settings that are in
+the state. If your configuration equals them, there is no difference, and nothing
+else is blocked. **If it differs, the difference stays, and its apply fails** until
+you remove the block. So move the device to `iru_device`:
 
-1. Remove the `iru_ade_device` block. The destroy in the plan only removes it from
-   the state; nothing changes in Iru.
+1. Remove the `iru_ade_device` block, and its `import` block if it is still there.
+   The destroy in the plan only removes the device from the state; nothing changes
+   in Iru.
 
 2. Import the device into `iru_device` by the `device_id` in the warning. It names
    tags by their name, not by their ID:

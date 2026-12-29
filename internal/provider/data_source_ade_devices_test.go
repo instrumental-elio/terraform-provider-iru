@@ -109,7 +109,8 @@ func TestADEDevices_EmptyFilter(t *testing.T) {
 }
 
 func TestADEDevices_Results(t *testing.T) {
-	unknownKind := enrolled(fullADEDevice())
+	emptyTag, unknownKind := fullADEDevice(), enrolled(fullADEDevice())
+	emptyTag.AssetTag = new(string)
 	unknownKind.DeviceAssignment, unknownKind.TagIDs = nil, []string{}
 	unknownKind.Apple.DeviceFamily, unknownKind.EnrollmentProfile.LastAssignmentResult = nil, nil
 	extra := attrs{"model": "MacBook Air", "device_family": "mac", "enrollment_profile_status": "assigned",
@@ -118,7 +119,8 @@ func TestADEDevices_Results(t *testing.T) {
 		device client.ADEDevice
 		want   attrs
 	}{
-		"not enrolled": {fullADEDevice(), fullDeviceState.with(extra)},
+		"not enrolled":    {fullADEDevice(), fullDeviceState.with(extra)},
+		"empty asset tag": {emptyTag, fullDeviceState.with(extra).with(attrs{"asset_tag": nil})},
 		"enrolled, with nulls": {unknownKind, fullDeviceState.with(extra).with(attrs{"device_id": "d1", "asset_tag": "changed",
 			"device_assignment": nil, "tag_ids": nil, "device_family": nil, "last_assignment_result": nil})},
 	} {
