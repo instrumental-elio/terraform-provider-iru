@@ -147,10 +147,8 @@ func canonicalJSON(v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(encoded))
-	decoder.UseNumber()
-	var generic any
-	if err := decoder.Decode(&generic); err != nil {
+	generic, err := decodeNumbers(encoded)
+	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(generic)
