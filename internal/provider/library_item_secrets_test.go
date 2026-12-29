@@ -118,8 +118,6 @@ var airplayUpdates = map[string]struct {
 	"same version, new name": {airplayState, attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
 	"same version, new configuration": {airplayState, attrs{"configuration": `{"security":{"mode":"x"}}`},
 		patchItem(`{"configuration":{"security":{"mode":"x","password":"hunter2"}}}`)},
-	"null for a secret": {airplayState, attrs{"configuration": `{"security":{"password":null}}`},
-		patchItem(`{"configuration":{"security":{"password":"hunter2"}}}`)},
 	"new configuration without secrets": {airplayState,
 		attrs{"configuration": `{"security":{"mode":"x","password":null}}`, "configuration_wo": nil},
 		patchItem(`{"configuration":{"security":{"mode":"x","password":null}}}`)},

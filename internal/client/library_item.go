@@ -68,7 +68,7 @@ func (c *Client) CreateLibraryItem(ctx context.Context, in LibraryItemInput) (*L
 	if err == nil && item.ID == "" {
 		err = errNoID
 	}
-	if errors.Is(err, errNoData) || errors.Is(err, errNoID) {
+	if errors.Is(err, errDecode) || errors.Is(err, errNoData) || errors.Is(err, errNoID) {
 		return nil, fmt.Errorf("the library item may exist, so check Iru before applying again: %w", err)
 	}
 	return item, err

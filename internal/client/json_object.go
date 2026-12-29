@@ -210,6 +210,41 @@ func mergeArrays(base, overlay []any, path string) (any, error) {
 	return out, nil
 }
 
+// ReplacedNulls returns the paths that are null in base and have a value in overlay,
+// in key order. They are written as those of SecretPaths.
+func ReplacedNulls(base, overlay json.RawMessage) ([]string, error) {
+	below, err := decodeObject(base)
+	if err != nil {
+		return nil, err
+	}
+	above, err := decodeObject(overlay)
+	if err != nil {
+		return nil, err
+	}
+	return replacedNulls(below, above, ""), nil
+}
+
+func replacedNulls(base, overlay any, path string) []string {
+	var paths []string
+	switch b := base.(type) {
+	case nil:
+		if overlay != nil {
+			paths = append(paths, strings.TrimPrefix(path, "/"))
+		}
+	case map[string]any:
+		object, _ := overlay.(map[string]any)
+		for _, key := range slices.Sorted(maps.Keys(b)) {
+			paths = append(paths, replacedNulls(b[key], object[key], path+"/"+key)...)
+		}
+	case []any:
+		array, _ := overlay.([]any)
+		for i := range min(len(b), len(array)) {
+			paths = append(paths, replacedNulls(b[i], array[i], path+"/"+strconv.Itoa(i))...)
+		}
+	}
+	return paths
+}
+
 func allObjects(values []any) bool {
 	return !slices.ContainsFunc(values, func(v any) bool {
 		_, ok := v.(map[string]any)

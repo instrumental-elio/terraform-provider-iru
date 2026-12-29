@@ -6,7 +6,8 @@ description: |-
   Manages a library item of any type that Iru API v2 can manage, such as an Auto App, FileVault or Passport. Custom apps, profiles and scripts have their own resources.
   ~> Destroying this resource deletes the item from Iru. Set prevent_destroy on imported items.
   This resource uses Iru API v2, which Iru labels Preview, so it may change.
-  Only what you write is managed. A field left out of configuration, self_service or liftoff keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. Iru checks the fields at apply, not at plan.
+  Only what you write is managed. A field left out of configuration, self_service or liftoff keeps its value in Iru and shows no difference, and removing an attribute only stops managing it.
+  Iru checks the fields only at apply, because the API has no dry run for library items.
 ---
 
 # iru_library_item (Resource)
@@ -17,7 +18,9 @@ Manages a library item of any type that Iru API v2 can manage, such as an Auto A
 
 This resource uses Iru API v2, which Iru labels Preview, so it may change.
 
-Only what you write is managed. A field left out of `configuration`, `self_service` or `liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. Iru checks the fields at apply, not at plan.
+Only what you write is managed. A field left out of `configuration`, `self_service` or `liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing it.
+
+Iru checks the fields only at apply, because the API has no dry run for library items.
 
 
 
@@ -32,9 +35,13 @@ Only what you write is managed. A field left out of `configuration`, `self_servi
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Changing it replaces the item. Removing it from the configuration changes nothing.
-- `configuration` (String) Settings of the item as a JSON object, written with `jsonencode` and the field names of the Iru API. Secrets are refused here and go in `configuration_wo`. An import stores every value that Iru returns, except the secrets that the provider knows.
-- `configuration_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret fields of `configuration` as a JSON object, written with `jsonencode`. They are merged into `configuration` whenever it is sent, and never stored in state. Objects merge by key. Arrays of objects merge by position and must have the same length. Put only secrets here, and set `configuration_wo_version`. Requires Terraform 1.11 or later.
+- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Required to create an `auto_app`, `tvos_managed_os` or `windows_managed_os`. Changing it replaces the item. Removing it changes nothing, but keep it configured: without it the item cannot be created again, for example by a replacement.
+- `configuration` (String) Settings of the item as a JSON object, written with `jsonencode` and the field names of the Iru API. Secrets are refused here and go in `configuration_wo`. Leave out what `configuration_wo` sets, instead of writing null; any other null is sent to Iru. An import stores every value that Iru returns, except the secrets that the provider knows.
+
+  A field left out keeps its value in Iru, with two exceptions. The API replaces a nested object as a whole when the field that chooses its kind, such as `mode`, is present, and it replaces arrays as a whole. Write those completely.
+
+  For `laps`, a user without `id` counts as a new account, so after the item is created add the `id` of each user.
+- `configuration_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret fields of `configuration` as a JSON object, written with `jsonencode`. They are merged into `configuration` whenever it is sent, and never stored in state. Objects merge by key. Arrays of objects merge by position and must have the same length. Put only secrets here, and set `configuration_wo_version`. For `laps`, sending `initial_password` sets the stored bootstrap password again. Requires Terraform 1.11 or later.
 - `configuration_wo_version` (Number) Version of `configuration_wo`. Terraform cannot see that a secret changed, so change this number to send the secrets again. They are also sent on create and whenever `configuration` changes. When you add `configuration_wo` to an existing item, it is sent only with a new version or a changed `configuration`.
 - `icon_id` (String) ID of the icon of the item.
 - `install_on_device_families` (Set of String) Device families the item is installed on, such as `mac`.

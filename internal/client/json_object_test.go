@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -118,6 +119,28 @@ func TestMergeJSON_Errors(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "hunter2") {
 				t.Errorf("the error shows a value: %v", err)
+			}
+		})
+	}
+}
+
+func TestReplacedNulls(t *testing.T) {
+	for name, tc := range map[string]struct {
+		base, overlay string
+		want          []string
+	}{
+		"nested, in key order": {`{"b":{"x":null},"a":null}`, `{"a":1,"b":{"x":"s"}}`, []string{"a", "b/x"}},
+		"whole object":         {`{"a":null}`, `{"a":{"b":"s"}}`, []string{"a"}},
+		"array element":        {`{"a":[{"x":1},{"x":null}]}`, `{"a":[{"x":"s"},{"x":"s"}]}`, []string{"a/1/x"}},
+		"array of values":      {`{"a":["x",null]}`, `{"a":["y","s","z"]}`, []string{"a/1"}},
+		"null in both":         {`{"a":null}`, `{"a":null}`, nil},
+		"only in one":          {`{"a":null}`, `{"b":"s"}`, nil},
+		"other kinds":          {`{"a":{"x":null},"b":[null]}`, `{"a":"s","b":"s"}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ReplacedNulls(json.RawMessage(tc.base), json.RawMessage(tc.overlay))
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("got %q, %v, want %q", got, err, tc.want)
 			}
 		})
 	}

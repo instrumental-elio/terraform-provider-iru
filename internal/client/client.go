@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -21,6 +22,9 @@ const (
 	maxRetries      = 4
 	userAgentPrefix = "terraform-provider-iru"
 )
+
+// errDecode is a success status with a body that is not the expected JSON.
+var errDecode = errors.New("decoding response")
 
 // baseRetryDelay is the exponential-backoff base. It is a var (not const) so tests
 // can shrink it; production keeps the 2s default per the API retry guidance.
@@ -225,7 +229,7 @@ func (r *response) decode(out any) error {
 	}
 	if out != nil && r.status != http.StatusNoContent && len(r.body) > 0 {
 		if err := json.Unmarshal(r.body, out); err != nil {
-			return fmt.Errorf("decoding response: %w", err)
+			return fmt.Errorf("%w: %w", errDecode, err)
 		}
 	}
 	return nil

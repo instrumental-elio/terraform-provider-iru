@@ -44,8 +44,8 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 			"~> **Destroying this resource deletes the item from Iru.** Set `prevent_destroy` on imported items.\n\n" +
 			"This resource uses Iru API v2, which Iru labels Preview, so it may change.\n\n" +
 			"Only what you write is managed. A field left out of `configuration`, `self_service` or `liftoff` keeps " +
-			"its value in Iru and shows no difference, and removing an attribute only stops managing it. Iru checks " +
-			"the fields at apply, not at plan.",
+			"its value in Iru and shows no difference, and removing an attribute only stops managing it.\n\n" +
+			"Iru checks the fields only at apply, because the API has no dry run for library items.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -82,7 +82,9 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 				Optional: true,
 				Computed: true,
 				MarkdownDescription: "ID of the catalog entry that the item installs, such as the app of an Auto App. " +
-					"Changing it replaces the item. Removing it from the configuration changes nothing.",
+					"Required to create an `auto_app`, `tvos_managed_os` or `windows_managed_os`. Changing it " +
+					"replaces the item. Removing it changes nothing, but keep it configured: without it the item " +
+					"cannot be created again, for example by a replacement.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -99,8 +101,14 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 			"configuration": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "Settings of the item as a JSON object, written with `jsonencode` and the field " +
-					"names of the Iru API. Secrets are refused here and go in `configuration_wo`. An import stores " +
-					"every value that Iru returns, except the secrets that the provider knows.",
+					"names of the Iru API. Secrets are refused here and go in `configuration_wo`. Leave out " +
+					"what `configuration_wo` sets, instead of writing null; any other null is sent to Iru. An import " +
+					"stores every value that Iru returns, except the secrets that the provider knows.\n\n" +
+					"  A field left out keeps its value in Iru, with two exceptions. The API replaces a nested " +
+					"object as a whole when the field that chooses its kind, such as `mode`, is present, and it " +
+					"replaces arrays as a whole. Write those completely.\n\n" +
+					"  For `laps`, a user without `id` counts as a new account, so after the item is created add the " +
+					"`id` of each user.",
 				PlanModifiers: []planmodifier.String{keepEquivalentJSON{}},
 			},
 			"self_service": schema.StringAttribute{
@@ -121,7 +129,8 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 				MarkdownDescription: "The secret fields of `configuration` as a JSON object, written with `jsonencode`. " +
 					"They are merged into `configuration` whenever it is sent, and never stored in state. Objects merge by key. " +
 					"Arrays of objects merge by position and must have the same length. Put only secrets here, and set " +
-					"`configuration_wo_version`. Requires Terraform 1.11 or later.",
+					"`configuration_wo_version`. For `laps`, sending `initial_password` sets the stored bootstrap " +
+					"password again. Requires Terraform 1.11 or later.",
 			},
 			"configuration_wo_version": schema.Int64Attribute{
 				Optional: true,
@@ -155,7 +164,7 @@ func (r *libraryItemResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	resp.Diagnostics.Append(config.check(plan.CatalogEntryID)...)
-	resp.Diagnostics.Append(checkCreatable(config.Type)...)
+	resp.Diagnostics.Append(checkCreatable(config.Type, config.CatalogEntryID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

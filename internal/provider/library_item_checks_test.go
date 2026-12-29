@@ -12,6 +12,11 @@ var libraryItemValidation = map[string]struct {
 	"secret":                   {attrs{"type": "airplay_security", "configuration": `{"security":{"password":"hunter2"}}`}, "security/password"},
 	"second secret":            {attrs{"type": "laps", "configuration": `{"users":[{},{"initial_password":"hunter2"}]}`}, "users/1/initial_password"},
 	"null secret":              {attrs{"type": "airplay_security", "configuration": `{"security":{"password":null}}`}, ""},
+	"null for a sent secret":   {attrs{"type": "airplay_security", "configuration": `{"security":{"password":null}}`, "configuration_wo": `{"security":{"password":"hunter2"}}`, "configuration_wo_version": 1}, "security/password"},
+	"null for unlisted secret": {attrs{"configuration": `{"list":[{"a":1},{"token":null}]}`, "configuration_wo": `{"list":[{},{"token":"hunter2"}]}`, "configuration_wo_version": 1}, "list/1/token"},
+	"null above a secret":      {attrs{"configuration": `{"proxy":null}`, "configuration_wo": `{"proxy":{"password":"hunter2"}}`, "configuration_wo_version": 1}, "writing null: proxy."},
+	"null and other secrets":   {attrs{"configuration": `{"a":null,"b":null}`, "configuration_wo": `{"b":null,"c":"hunter2"}`, "configuration_wo_version": 1}, ""},
+	"null and unknown secrets": {attrs{"configuration": `{"a":null}`, "configuration_wo": unknown, "configuration_wo_version": 1}, ""},
 	"name and catalog entry":   {attrs{"catalog_entry_id": "e1"}, "label"},
 	"custom app":               {attrs{"type": "custom_app"}, "iru_custom_app"},
 	"custom profile":           {attrs{"type": "custom_profile"}, "iru_custom_profile"},
@@ -101,6 +106,31 @@ func TestLibraryItem_LegacyPasscode(t *testing.T) {
 	expectNoDiagnostics(t, diags)
 	api.expectRequests(t, patchItem(`{"name":"Lock"}`))
 	expectValue(t, got, state.value())
+}
+
+// The create half of a replacement is planned without a prior state, so it is refused
+// before the old item is deleted.
+func TestLibraryItem_CreateNeedsCatalogEntry(t *testing.T) {
+	const want = "needs catalog_entry_id"
+	for _, itemType := range []string{"auto_app", "tvos_managed_os", "windows_managed_os"} {
+		t.Run(itemType, func(t *testing.T) {
+			api := &itemServer{}
+			tf := newItemTerraform(t, api)
+			config := attrs{"type": itemType, "configuration": `{"mode":"a"}`}
+			_, diags := tf.plan(nil, config)
+			expectDiagnostic(t, diags, isError, want)
+			_, diags = tf.plan(screensaverState, config)
+			expectDiagnostic(t, diags, isError, want)
+
+			// The entry was unknown at plan, and turned out to be null.
+			planned, diags := tf.plan(nil, config.with(attrs{"catalog_entry_id": unknown}))
+			expectNoDiagnostics(t, diags)
+			state, diags := tf.applyConfig(noItem, planned, config.value())
+			expectDiagnostic(t, diags, isError, want)
+			expectValue(t, state, noItem)
+			api.expectRequests(t)
+		})
+	}
 }
 
 func TestLibraryItem_EquivalentJSON(t *testing.T) {

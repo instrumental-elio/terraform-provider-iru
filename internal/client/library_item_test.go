@@ -78,7 +78,7 @@ func TestCreateLibraryItem_NotReplayed(t *testing.T) {
 }
 
 func TestCreateLibraryItem_UnusableResponse(t *testing.T) {
-	for _, body := range []string{``, `{}`, `{"data":null}`, `{"data":{"name":"n"}}`} {
+	for _, body := range []string{``, `{}`, `{"data":null}`, `{"data":{"name":"n"}}`, `<html>`, `{"data":{"id":"li-1"`, `{"data":[]}`} {
 		var calls int32
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			atomic.AddInt32(&calls, 1)

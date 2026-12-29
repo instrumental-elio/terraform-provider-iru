@@ -93,6 +93,7 @@ func (m *libraryItemModel) checkJSON() diag.Diagnostics {
 	}
 	if !diags.HasError() {
 		diags.Append(m.checkSecrets()...)
+		diags.Append(m.checkNulls()...)
 	}
 	return diags
 }
@@ -115,12 +116,39 @@ func (m *libraryItemModel) checkSecrets() diag.Diagnostics {
 	return diags
 }
 
-// checkCreatable refuses to create a type that Iru only lets exist.
-func checkCreatable(itemType types.String) diag.Diagnostics {
+// checkNulls refuses a null in configuration for a value in configuration_wo. Iru then
+// holds that value, so a read would store it, and no plan would be empty again.
+func (m *libraryItemModel) checkNulls() diag.Diagnostics {
 	var diags diag.Diagnostics
-	if itemType.ValueString() == "legacy_passcode" {
+	if !isKnown(m.Configuration) || !isKnown(m.ConfigurationWO) {
+		return diags
+	}
+	paths, err := client.ReplacedNulls(
+		json.RawMessage(m.Configuration.ValueString()), json.RawMessage(m.ConfigurationWO.ValueString()))
+	if err != nil {
+		diags.AddAttributeError(path.Root("configuration"), "Invalid JSON", err.Error())
+	}
+	if len(paths) > 0 {
+		diags.AddAttributeError(path.Root("configuration"), "Null in configuration for a secret",
+			fmt.Sprintf("Leave out of configuration what configuration_wo sets, instead of writing null: %s.",
+				strings.Join(paths, ", ")))
+	}
+	return diags
+}
+
+// checkCreatable refuses to create what Iru would refuse. catalogEntryID is the
+// configured one.
+func checkCreatable(itemType, catalogEntryID types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	switch itemType.ValueString() {
+	case "legacy_passcode":
 		diags.AddAttributeError(path.Root("type"), "Type cannot be created",
 			"An item of type legacy_passcode can be imported and updated, but cannot be created.")
+	case "auto_app", "tvos_managed_os", "windows_managed_os":
+		if catalogEntryID.IsNull() {
+			diags.AddAttributeError(path.Root("catalog_entry_id"), "Missing catalog_entry_id",
+				fmt.Sprintf("A new item of type %s needs catalog_entry_id.", itemType.ValueString()))
+		}
 	}
 	return diags
 }
@@ -138,7 +166,7 @@ func (r *libraryItemResource) ModifyPlan(ctx context.Context, req resource.Modif
 	// Terraform plans a replacement twice, the second time without the prior state. In
 	// the first, an entry that is not configured is still the one of the old item.
 	if prior == nil || !plan.Type.Equal(prior.Type) {
-		resp.Diagnostics.Append(checkCreatable(plan.Type)...)
+		resp.Diagnostics.Append(checkCreatable(plan.Type, config.CatalogEntryID)...)
 		catalogEntryID = config.CatalogEntryID
 	}
 	resp.Diagnostics.Append(checkName(config.Name, catalogEntryID)...)
