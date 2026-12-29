@@ -40,7 +40,7 @@ func queryItems(t *testing.T, api http.Handler, limit int64) (names []string, di
 	t.Helper()
 	configType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"type": tftypes.String}}
 	config := tftypes.NewValue(configType, map[string]tftypes.Value{"type": tftypes.NewValue(tftypes.String, nil)})
-	server := newItemTerraform(t, api).server.(tfprotov6.ProviderServerWithListResource)
+	server := newItemTerraform(t, api).server.(tfprotov6.ListResourceServer)
 	stream, err := server.ListResource(context.Background(), &tfprotov6.ListResourceRequest{
 		TypeName: libraryItemType, Config: dynamic(t, config), IncludeResource: true, Limit: limit,
 	})
