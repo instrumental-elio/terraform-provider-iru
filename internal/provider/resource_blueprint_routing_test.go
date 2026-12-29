@@ -121,15 +121,41 @@ func TestBlueprintRoutingList_NotSetUp(t *testing.T) {
 	}
 }
 
-// Only a 404 means that Blueprint Routing is not set up.
-func TestBlueprintRoutingList_OtherError(t *testing.T) {
-	refused := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
-	_, diags := query(t, "iru_blueprint_routing", "id", refused, 100)
-	expectDiagnostic(t, diags, isError, "status=403")
+// Only a 404 with the detail that Iru gives for it means that Blueprint Routing is not
+// set up.
+func TestBlueprintRouting_OtherError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status     int
+		body, want string
+	}{
+		"HTML 404":  {http.StatusNotFound, "<html>", "iru API error: not found"},
+		"other 404": {http.StatusNotFound, `{"detail":"Not found."}`, "iru API error: not found"},
+		"refused":   {http.StatusForbidden, "", "status=403"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			_, listed := query(t, "iru_blueprint_routing", "id", api, 100)
+			expectDiagnostic(t, listed, isError, tc.want)
+			_, imported := typedResource("iru_blueprint_routing").terraform(t, api).importByID(blueprintRoutingID)
+			expectDiagnostic(t, imported, isError, tc.want)
+		})
+	}
 }
 
 func TestBlueprintRoutingResource_ImportNotSetUp(t *testing.T) {
 	tf := typedResource("iru_blueprint_routing").terraform(t, noRouting)
 	_, diags := tf.importByID(blueprintRoutingID)
 	expectDiagnostic(t, diags, isError, "Set it up in the Iru console first")
+}
+
+// A refresh keeps the resource, because Terraform could not create it again.
+func TestBlueprintRoutingResource_RefreshNotSetUp(t *testing.T) {
+	tf := typedResource("iru_blueprint_routing").terraform(t, noRouting)
+	state := tf.value(attrs{"id": blueprintRoutingID, "enrollment_code": attrs{"code": "123456", "is_active": true}})
+	kept, diags := tf.terraform.read(state)
+	expectDiagnostic(t, diags, isError, "terraform state rm iru_blueprint_routing.<name>")
+	expectValue(t, kept, state)
 }

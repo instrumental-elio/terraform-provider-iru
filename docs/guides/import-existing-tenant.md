@@ -53,8 +53,8 @@ Each list resource takes an optional filter: `name` for most types, `type` for
 `iru_ade_device`. `iru_blueprint_routing`,
 `iru_self_service_category_order` and `iru_self_service_branding` need none.
 Every tenant has one category order and one branding. A tenant has a routing
-setting only if Blueprint Routing was set up in the Iru console; without it, the
-list is empty.
+setting only if Blueprint Routing was set up in the Iru console; where it was
+never set up, the list is empty.
 
 ## 2. Generate config
 

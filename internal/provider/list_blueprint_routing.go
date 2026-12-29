@@ -13,7 +13,7 @@ var blueprintRoutingSetting = tenantSetting{
 	title: "Blueprint Routing", kind: "routing setting",
 	read: func(ctx context.Context, c *client.Client) (any, error) {
 		out, err := c.GetBlueprintRouting(ctx)
-		if client.IsNotFound(err) {
+		if client.IsBlueprintRoutingNotSetUp(err) {
 			return nil, nil
 		}
 		if err != nil {

@@ -104,10 +104,11 @@ func (r *blueprintRoutingResource) Create(ctx context.Context, req resource.Crea
 
 func (r *blueprintRoutingResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	out, err := r.client.GetBlueprintRouting(ctx)
-	if client.IsNotFound(err) {
+	if client.IsBlueprintRoutingNotSetUp(err) {
 		resp.Diagnostics.AddError("Blueprint Routing is not set up in Iru",
 			"Iru found no Blueprint Routing configuration on this tenant, and this resource cannot create one. "+
-				"Set it up in the Iru console first.")
+				"Set it up in the Iru console first. If it was removed on purpose, remove the resource from "+
+				"the state with `terraform state rm iru_blueprint_routing.<name>` or a `removed` block.")
 		return
 	}
 	if err != nil {

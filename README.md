@@ -241,9 +241,9 @@ The Iru API enforces these. The provider checks the first three at plan time.
 - Iru refuses changes to an `iru_ade_device` once the device has enrolled. Plans
   then show a warning until you move it to `iru_device`.
 - Only active library items can be assigned to a blueprint.
-- Blueprint Routing endpoints return 404 when routing is disabled on the tenant
-  or was never set up. Set it up in the Iru console before you import
-  `iru_blueprint_routing`.
+- Blueprint Routing endpoints return 404 where routing was never set up. Set it
+  up in the Iru console before you import `iru_blueprint_routing`. What they
+  answer while routing is disabled is not confirmed.
 
 ## Status
 

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 )
@@ -23,6 +24,20 @@ func (c *Client) GetBlueprintRouting(ctx context.Context) (*BlueprintRouting, er
 		return nil, err
 	}
 	return &out, nil
+}
+
+// IsBlueprintRoutingNotSetUp reports whether err is the 404 that Iru answers on a
+// tenant where Blueprint Routing was never set up.
+func IsBlueprintRoutingNotSetUp(err error) bool {
+	var notFound *NotFoundError
+	if !errors.As(err, &notFound) {
+		return false
+	}
+	var answer struct {
+		Detail string `json:"detail"`
+	}
+	return json.Unmarshal([]byte(notFound.Body), &answer) == nil &&
+		answer.Detail == "Blueprint routing configuration not found."
 }
 
 // UpdateBlueprintRouting patches the enrollment code. Only the keys in code are
