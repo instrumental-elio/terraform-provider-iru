@@ -171,6 +171,9 @@ the object. So:
   }
   ```
 
+  If `iru_self_service_category_order` lists the category, put its literal ID
+  there instead of the reference.
+
 - After every rename or removal, check that the plan destroys no library item and
   no category that you want to keep.
 
