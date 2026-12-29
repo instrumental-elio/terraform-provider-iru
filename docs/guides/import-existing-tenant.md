@@ -15,10 +15,10 @@ up by hand can be adopted without writing an import block per object.
 
 ## 1. Write a query file
 
-Create `tenant.tfquery.hcl` next to your configuration. Include the types you
-want to adopt; `include_resource = true` is needed to generate config. Set
-`limit` above the number of objects you have: without it, Terraform stops at 100
-per list.
+Create `tenant.tfquery.hcl` next to your configuration, which must be valid:
+`terraform query` checks the whole directory. Include the types you want to
+adopt; `include_resource = true` is needed to generate config. Set `limit` above
+the number of objects you have: without it, Terraform stops at 100 per list.
 
 ```terraform
 list "iru_blueprint" "all" {
@@ -172,14 +172,51 @@ resource "iru_custom_app" "editor" {
   - `self_service.icon_id`: `self_service_icon`
 - **The file must be readable at every plan**, in CI too, because `iru_upload`
   hashes it each time. When the content changes, the file is uploaded again and
-  the app is updated in place.
+  the app is updated in place. Other changes to the app do not send the
+  installer again.
+- **Use one `iru_upload` for each item and each attribute**, even if several
+  items use the same file, as [below](#use-one-file-in-several-items).
+- **Iru may keep a file that no item uses any more**, and its API cannot delete
+  one. Destroying an `iru_upload` therefore does not remove a sensitive file from
+  Iru.
 - An `iru_upload` cannot be imported. Replacing the literal ID of an imported
   app with one uploads your file and updates the app, even if Iru already holds
   the same file.
 - Files can have up to 5 GB. Linux packages are not supported.
-- **Let only one tool manage an app.** If another one, such as `irupkg`, changes
-  the same app, the next plan shows that as a difference, and the next apply
-  tries to put back the installer that Terraform declares.
+- **Let only one tool manage an app.** If another one, such as Iru's public tool
+  [`irupkg`](https://github.com/kandji-inc/irupkg), changes the same app, the
+  next plan shows that as a difference, and the next apply tries to put back the
+  installer that Terraform declares.
+
+### Use one file in several items
+
+Iru reports a single library item for each upload, and whether items can share
+one is not confirmed. Iru also deletes the file of a `library_item_icon` when its
+item is deleted or gets another icon, which could take the icon from the other
+items. So upload the file once for each item, with `for_each`:
+
+```terraform
+locals {
+  tools = {
+    editor = "Example Editor"
+    viewer = "Example Viewer"
+  }
+}
+
+resource "iru_upload" "tool_icon" {
+  for_each  = local.tools
+  file_type = "library_item_icon"
+  source    = "${path.module}/company.png"
+}
+
+resource "iru_custom_script" "tool" {
+  for_each            = local.tools
+  name                = "Set up ${each.value}"
+  execution_frequency = "once"
+  audit_script        = file("${path.module}/${each.key}.sh")
+  icon_id             = iru_upload.tool_icon[each.key].id
+}
+```
 
 ## Moving from API v1 names
 
@@ -269,63 +306,132 @@ The set also takes `"vision"`, and must not be empty.
   its default at the next apply. The old version kept the value of the server
   for most of them. Look for Self Service texts, icons and Liftoff settings that
   were set in the Iru console: the import brings them into the generated config.
-- **Whitespace around scripts counts.** API v1 trimmed scripts, and v2 stores
-  them exactly as sent. The first apply may therefore update a script whose file
-  starts or ends with whitespace, such as a final newline.
+- **Whitespace around scripts counts.** API v1 may have trimmed scripts, and v2
+  stores them exactly as sent. The first apply may therefore update a script
+  whose file starts or ends with whitespace, such as a final newline.
 
-`iru_tag` moved to API v2 too, with the same attributes, so its state and
-configuration stay as they are. Not confirmed on a real tenant is that a tag has
-the same ID in both versions; the first plan would show it as a tag to create.
+`iru_tag` moved to API v2 too, with the same attributes. A tag has the same ID in
+both versions, so its state and configuration stay as they are. Custom Self
+Service categories have the same ID in both versions too, so a `category_id`
+stays valid. Both were compared on a real tenant.
 
 ### Move the state
 
 An old state makes every plan fail with "Unable to Upgrade Resource State".
-Remove the three resources from the state and import them again. Nothing in Iru
-changes along the way.
+Import the three types again and remove the old resources from the state.
+Nothing in Iru changes along the way. Keep the order of the steps: the old
+resources stay in the state until the new configuration is ready.
 
-1. Back up the state, then remove the resources. `state rm` only edits the
+1. Create an empty directory outside your configuration. `terraform query` checks
+   the whole directory it runs in, so next to a configuration with the old names
+   it fails. Put this in `main.tf`:
+
+   ```terraform
+   terraform {
+     required_providers {
+       iru = {
+         source  = "dmcphearson/iru"
+         version = "~> 0.4"
+       }
+     }
+   }
+
+   provider "iru" {}
+   ```
+
+   Version 0.4 is the first one with the new names. Put this in
+   `items.tfquery.hcl`:
+
+   ```terraform
+   list "iru_custom_script" "all" {
+     provider         = iru
+     include_resource = true
+     limit            = 1000
+   }
+
+   list "iru_custom_profile" "all" {
+     provider         = iru
+     include_resource = true
+     limit            = 1000
+   }
+
+   list "iru_custom_app" "all" {
+     provider         = iru
+     include_resource = true
+     limit            = 1000
+   }
+   ```
+
+2. In that directory, generate the config, then review it as in
+   [step 3 at the top](#3-review-the-generated-config):
+
+   ```shell
+   terraform init
+   terraform query -generate-config-out=generated.tf
+   ```
+
+3. Change your own configuration:
+
+   - Set the provider version to `~> 0.4`.
+   - Rename the attributes with the tables above, or replace each resource with
+     the generated one. For an app, keep the generated `installer.file_id` for
+     now, unless you want to upload the installer again.
+   - Copy the import block of every item into the root module. Change `to` to the
+     address that your configuration uses, such as
+     `module.macs.iru_custom_script.setup["lab"]`.
+   - Delete the line `provider = iru` from what you copy. Terraform refuses it in
+     an import block for a resource that does not have the same line.
+
+   Then check the result, and go on only when it is valid:
+
+   ```shell
+   terraform init -upgrade
+   terraform validate
+   ```
+
+4. Back up the state, then remove the old resources. `state rm` only edits the
    state; it never touches Iru.
 
    ```shell
    terraform state pull > before-api-v2.tfstate
    terraform state list |
-     grep -E '(^|\.)iru_custom_(script|profile|app)\.' |
-     tr '\n' '\0' | xargs -0 -n1 terraform state rm
+   grep -E '^(module\.[^.[]+(\[[^]]*\])?\.)*iru_custom_(script|profile|app)\.' |
+   tr '\n' '\0' | xargs -0 -n1 terraform state rm
    ```
 
-2. Upgrade the provider with `terraform init -upgrade`.
+5. Run `terraform plan`. It should show imports, and updates only for differences
+   that you expect, such as whitespace around a script.
 
-3. List `iru_custom_script`, `iru_custom_profile` and `iru_custom_app` as in
-   steps 1 and 2 at the top. In the generated import blocks, change `to` to the
-   addresses that your configuration uses.
+   **If the plan wants to create one of these items, stop: its import block is
+   missing.** Applying that plan would create a duplicate in Iru.
 
-4. Rename the attributes of your configuration with the tables above, or use the
-   generated config. For an app, keep the generated `installer.file_id` for now,
-   unless you want to upload the installer again.
-
-5. Plan. It should show imports, and updates only for differences that you
-   expect, such as whitespace around a script.
+6. Apply. Then remove the import blocks and delete the directory of step 1, whose
+   generated file holds your scripts and profiles.
 
 ## Coming from another Iru provider
 
 State from another provider can't be handed over: resource names may match, but
-the schemas differ. Re-import instead. Nothing in Iru changes along the way.
+the schemas differ. Re-import instead, with the steps of
+[Move the state](#move-the-state). Nothing in Iru changes along the way. These
+steps differ:
 
-1. Back up state, then remove the old provider's resources from it. `state rm`
-   only edits state; it never touches Iru.
+- **Step 1:** list every type that the old provider manages, not only scripts,
+  profiles and apps.
 
-   ```shell
-   terraform state pull > before-migration.tfstate
-   terraform state list | grep '^iru_' | xargs -n1 terraform state rm
-   ```
+- **Step 3:** also set the provider source to `dmcphearson/iru` in every
+  `required_providers`, modules included.
 
-2. Set the provider source to `dmcphearson/iru` in `required_providers` and run
-   `terraform init -upgrade`.
+- **Step 4:** remove everything of the old provider:
 
-3. Generate imports and config with steps 1 and 2 above. Either keep the
-   generated config, or keep the import blocks and adapt your existing config.
+  ```shell
+  terraform state pull > before-migration.tfstate
+  terraform state list |
+  grep -E '^(module\.[^.[]+(\[[^]]*\])?\.)*(data\.)?iru_' |
+  tr '\n' '\0' | xargs -0 -n1 terraform state rm
+  ```
 
-4. Plan. It should show only imports; fix any attribute it wants to change.
+- **Step 5:** the plan should show only imports. Fix any attribute that it wants
+  to change.
 
 Coming from `MScottBlake/iru`, these differ:
 

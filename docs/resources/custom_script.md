@@ -78,7 +78,7 @@ resource "iru_custom_script" "reset_printing" {
 
 ### Optional
 
-- `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and the next plan then uploads it again.
+- `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. Use one upload for each item: Iru deletes the file when an item that uses it is deleted or gets another icon. When the item is replaced, the next plan may therefore upload it again.
 - `is_active` (Boolean) Whether the item is active. Defaults to `true`.
 - `liftoff` (Attributes) What Liftoff does with the item while it sets up a device. Without it, the item is installed or run during Liftoff and shown under its own name. (see [below for nested schema](#nestedatt--liftoff))
 - `remediation_script` (String) Script that runs when `audit_script` fails. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
@@ -112,7 +112,7 @@ Optional:
 
 - `action_button_label` (String) Label of the button, such as `Install` or `Run`, 12 characters at most.
 - `display_name` (String) Name shown instead of the name of the item, 30 characters at most.
-- `icon_id` (String) ID of an `iru_upload` with `file_type` `self_service_icon`, a PNG or JPEG. Without it, Self Service shows the icon of the item.
+- `icon_id` (String) ID of an `iru_upload` with `file_type` `self_service_icon`, a PNG or JPEG. Use one upload for each item. Without it, Self Service shows the icon of the item.
 - `information_link` (Attributes) Link to help or documentation on the page of the item. (see [below for nested schema](#nestedatt--self_service--information_link))
 - `is_recommended` (Boolean) Whether the item is highlighted as recommended. Defaults to `false`.
 - `long_description` (Attributes) Text on the page of the item. (see [below for nested schema](#nestedatt--self_service--long_description))

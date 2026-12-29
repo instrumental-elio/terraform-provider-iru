@@ -37,7 +37,7 @@ terraform {
   required_providers {
     iru = {
       source  = "dmcphearson/iru"
-      version = "> 0.3.2" # up to 0.3.2, scripts have other attribute names
+      version = "~> 0.4" # the first release with the resources shown here
     }
   }
 }
@@ -78,9 +78,14 @@ resource "iru_custom_app" "tool" {
 - **Installers must be present at every plan.** `iru_upload` hashes the file at
   `source` each time, so the file must be readable wherever Terraform plans, in
   CI too.
-- **One owner per app.** Another tool that changes the same app, such as
-  `irupkg`, conflicts with Terraform: the next plan shows its change as a
-  difference, and the next apply tries to undo it.
+- **One upload per item.** Give each item its own `iru_upload`, even for the same
+  file. Whether items can share one is not confirmed.
+- **Uploaded files may stay in Iru.** The API cannot delete an upload, so
+  destroying an `iru_upload` does not remove a sensitive file from Iru.
+- **One owner per app.** Another tool that changes the same app, such as Iru's
+  public [`irupkg`](https://github.com/kandji-inc/irupkg), conflicts with
+  Terraform: the next plan shows its change as a difference, and the next apply
+  tries to undo it.
 
 ## Upgrading from 0.3.2 or earlier
 

@@ -113,7 +113,7 @@ func selfServiceAttribute() schema.SingleNestedAttribute {
 			"icon_id": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "ID of an `iru_upload` with `file_type` `self_service_icon`, a PNG or JPEG. " +
-					"Without it, Self Service shows the icon of the item.",
+					"Use one upload for each item. Without it, Self Service shows the icon of the item.",
 			},
 			"action_button_label": shortText(12, "Label of the button, such as `Install` or `Run`"),
 			"information_link":    informationLinkAttribute(),
@@ -196,8 +196,9 @@ func iconIDAttribute() schema.StringAttribute {
 	return schema.StringAttribute{
 		Optional: true,
 		MarkdownDescription: "Icon of the item in the library: the ID of an `iru_upload` with `file_type` " +
-			"`library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and " +
-			"the next plan then uploads it again.",
+			"`library_item_icon`, a PNG or JPEG. Use one upload for each item: Iru deletes the file when an item that " +
+			"uses it is deleted or gets another icon. When the item is replaced, the next plan may therefore upload " +
+			"it again.",
 	}
 }
 

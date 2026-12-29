@@ -104,6 +104,9 @@ From the published OpenAPI document, not verified live except where marked.
 
 ### Scripts, profiles and apps
 
+Verified live: scripts and apps are created, updated in place, switched to
+another mode and deleted.
+
 - `custom_script`: `configuration` has `execution_frequency` (`once`,
   `every_15_minutes`, `daily`, `self_service_only`), `audit_script`,
   `remediation_script` and `restart_after_execution`.
@@ -120,7 +123,7 @@ From the published OpenAPI document, not verified live except where marked.
 - `self_service_only` requires `self_service`. A script or app without Liftoff
   settings is returned with the `liftoff` mode `during_liftoff`.
 - **Scripts are stored exactly as sent** (verified live), with leading and
-  trailing whitespace. V1 trimmed them.
+  trailing whitespace. V1 may have trimmed them.
 - **A PATCH that names another `mode` drops the fields of the old mode**
   (verified live) in `installer` and `install_enforcement`. Switching back
   without them answers 422 "A value is required for this field".
@@ -130,7 +133,10 @@ From the published OpenAPI document, not verified live except where marked.
 
 ## Uploads — /api/v2/uploads (Preview)
 
-From the published OpenAPI document, not verified live.
+From the published OpenAPI document, not verified live except where marked.
+
+Verified live: create, send and complete a `custom_app_installer` with
+`s3_presigned_post`, attach it to an app, and replace it.
 
 - POST `{file_type, filename, file_size}` answers `id`, `state`, `expires_at`
   and `upload`, whose `strategy` says how to send the file. The field that takes
@@ -145,14 +151,20 @@ From the published OpenAPI document, not verified live.
   `md5` can be null.
 - An upload that no item ever uses expires. A `library_item_icon` file is
   deleted when the icon is replaced or its item is deleted.
+- After its app was deleted, a `custom_app_installer` stayed `detached` (verified
+  live). For how long Iru keeps such a file is unknown.
+- `attached_library_item_id` names a single item. Whether several items can use
+  one upload, and what an item does with a `file_id` that it already has, is
+  unknown.
 - There is no list and no DELETE.
 
 ## Tags — /api/v2/tags (Preview)
 
-From the published OpenAPI document, not verified live.
+From the published OpenAPI document, not verified live except where marked.
 
 - GET list, POST `{name}`, and GET, PATCH `{name}` and DELETE `/{id}`. Envelope,
   paging and errors as for assignment maps.
+- A tag has the same `id` as in v1 (verified live).
 - `name` is unique (409 otherwise), 1 to 50 characters, without a comma.
 - DELETE removes the tag from every device. It answers 409 `resource-in-use`
   while a rule of an assignment map or of Blueprint Routing uses the tag. GET
@@ -160,11 +172,11 @@ From the published OpenAPI document, not verified live.
 
 ## Self Service categories — /api/v2/self-service/categories (Preview)
 
-From the published OpenAPI document, not verified live.
+From the published OpenAPI document, not verified live except where marked.
 
 - GET list, in display order: `id`, `slug`, `name`, `icon`, `description`,
   `position`. The built-in sections have the `slug` `recommended` or `all`; it
-  is null for the others.
+  is null for the others. Those have the same `id` as in v1 (verified live).
 - The API can also create, change, delete and reorder categories. The provider
   only reads them.
 

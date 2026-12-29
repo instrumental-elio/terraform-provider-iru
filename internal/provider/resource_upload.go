@@ -48,12 +48,16 @@ func (r *uploadResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Uploads a file, such as an installer, an icon or an image, so that " +
 			"another resource can name it by `id` (Iru API v2, Preview). Files up to 5 GB; Linux " +
-			"packages are not supported. Iru deletes a file that no item uses, and the next apply " +
-			"then uploads it again. A detached `library_item_icon` upload is such a case; for " +
-			"another detached upload whose file Iru no longer has, `terraform apply -replace` uploads " +
-			"it again. The file at `source` must be readable at every plan. Destroy only forgets the upload, because the API cannot delete " +
-			"one; Iru deletes it once no item uses it. There is no import: an imported item keeps " +
-			"the literal ID of its file.",
+			"packages are not supported. The file at `source` must be readable at every plan.\n\n" +
+			"Use one `iru_upload` for each item and each attribute that takes an `id`, even for the " +
+			"same file. Iru reports a single library item for each upload, and whether items can share " +
+			"one is not confirmed.\n\n" +
+			"~> **Destroy only forgets the upload.** The API cannot delete one, and Iru may keep a file " +
+			"that no item uses any more, so destroy does not remove a sensitive file from Iru.\n\n" +
+			"An upload that Iru no longer has is uploaded again by the next apply. So is a detached " +
+			"`library_item_icon`, because Iru deletes that file when the icon is replaced or its item is " +
+			"deleted. For another detached upload whose file is gone, use `terraform apply -replace`.\n\n" +
+			"There is no import: an imported item keeps the literal ID of its file.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
