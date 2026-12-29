@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -43,20 +45,25 @@ type uploadTicket struct {
 	} `json:"upload"`
 }
 
-// CreateUpload uploads the file at path and waits until Iru has it.
+// CreateUpload uploads the file at path and waits until Iru has it. Once Iru has
+// given the upload an ID, the upload is returned with it even with an error.
 func (c *Client) CreateUpload(ctx context.Context, fileType, filename, path string) (*Upload, error) {
 	ticket, err := c.requestUpload(ctx, fileType, filename, path)
 	if err != nil {
 		return nil, fmt.Errorf("creating the upload: %w", err)
 	}
-	if err := c.sendUpload(ctx, ticket, filename, path); err != nil {
-		return nil, fmt.Errorf("upload %s: %w", ticket.ID, err)
-	}
-	upload, err := c.waitForUpload(ctx, ticket.ID)
+	upload, err := c.finishUpload(ctx, ticket, filename, path)
 	if err != nil {
-		return nil, fmt.Errorf("upload %s: %w", ticket.ID, err)
+		return &Upload{ID: ticket.ID}, fmt.Errorf("upload %s: %w", ticket.ID, err)
 	}
 	return upload, nil
+}
+
+func (c *Client) finishUpload(ctx context.Context, ticket *uploadTicket, filename, path string) (*Upload, error) {
+	if err := c.sendUpload(ctx, ticket, filename, path); err != nil {
+		return nil, err
+	}
+	return c.waitForUpload(ctx, ticket.ID)
 }
 
 // GetUpload reads one upload.
@@ -89,8 +96,8 @@ func (c *Client) sendUpload(ctx context.Context, ticket *uploadTicket, filename,
 	return nil
 }
 
-// withoutCredentials drops what may quote the upload URL or its fields: the URL of a
-// transport error and the body of a storage answer.
+// withoutCredentials drops what may quote the upload URL, its host or its fields:
+// the body of a storage answer and the text of a transport error.
 func withoutCredentials(err error) error {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
@@ -98,9 +105,28 @@ func withoutCredentials(err error) error {
 	}
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {
-		return urlErr.Err
+		return transportCause(urlErr.Err)
 	}
 	return err
+}
+
+// transportCause says what kind of failure err is. The errors of the net and tls
+// packages name the host, so only texts known to have none are kept.
+func transportCause(err error) error {
+	for _, ended := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, ended) {
+			return ended
+		}
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return errors.New("looking up the storage host failed")
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return errno
+	}
+	return errors.New("the connection to storage failed")
 }
 
 func (c *Client) waitForUpload(ctx context.Context, id string) (*Upload, error) {

@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -47,7 +49,9 @@ func (r *uploadResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 		MarkdownDescription: "Uploads a file, such as an installer, an icon or an image, so that " +
 			"another resource can name it by `id` (Iru API v2, Preview). Files up to 5 GB; Linux " +
 			"packages are not supported. Iru deletes a file that no item uses, and the next apply " +
-			"then uploads it again. Destroy only forgets the upload, because the API cannot delete " +
+			"then uploads it again. A detached `library_item_icon` upload is such a case; for " +
+			"another detached upload whose file Iru no longer has, `terraform apply -replace` uploads " +
+			"it again. The file at `source` must be readable at every plan. Destroy only forgets the upload, because the API cannot delete " +
 			"one; Iru deletes it once no item uses it. There is no import: an imported item keeps " +
 			"the literal ID of its file.",
 		Attributes: map[string]schema.Attribute{
@@ -78,9 +82,10 @@ func (r *uploadResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					"replaces the upload.",
 			},
 			"filename": schema.StringAttribute{
-				Optional:            true,
-				PlanModifiers:       replace,
-				MarkdownDescription: "Name the file has in Iru. Defaults to the base name of `source`.",
+				Optional:      true,
+				PlanModifiers: replace,
+				MarkdownDescription: "Name the file has in Iru. Defaults to the base name of `source`. " +
+					"The name is fixed at upload, so renaming the file later does not change it there.",
 			},
 		},
 	}
@@ -141,16 +146,31 @@ func (r *uploadResource) Create(ctx context.Context, req resource.CreateRequest,
 		filename = filepath.Base(plan.Source.ValueString())
 	}
 	out, err := r.client.CreateUpload(ctx, plan.FileType.ValueString(), filename, plan.Source.ValueString())
+	// An upload with an ID is saved even on failure, and Terraform taints it.
+	if out != nil {
+		plan.ID = types.StringValue(out.ID)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, plan.ID)...)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error uploading file", err.Error())
 		return
 	}
-	plan.ID = types.StringValue(out.ID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, plan.ID)...)
+	checkUploadedHash(out, plan.SourceSHA256.ValueString(), &resp.Diagnostics)
 }
 
-// Read only checks that the upload exists: nothing in it can change.
+// checkUploadedHash fails when Iru has other bytes than the plan showed. Iru does
+// not give a SHA256 for every file.
+func checkUploadedHash(upload *client.Upload, planned string, diags *diag.Diagnostics) {
+	if upload.SHA256 == nil || strings.EqualFold(*upload.SHA256, planned) {
+		return
+	}
+	diags.AddAttributeError(path.Root("source"), "Source file changed while it was uploaded",
+		fmt.Sprintf("Upload %s has SHA256 %s, the plan expected %s. Apply again to replace it.",
+			upload.ID, *upload.SHA256, planned))
+}
+
+// Read only checks that Iru still has the file: nothing in an upload can change.
 func (r *uploadResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state uploadModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -159,12 +179,15 @@ func (r *uploadResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 	// Set first: the framework wants an identity even when the resource is gone.
 	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, state.ID)...)
-	if _, err := r.client.GetUpload(ctx, state.ID.ValueString()); err != nil {
-		if client.IsNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
+	upload, err := r.client.GetUpload(ctx, state.ID.ValueString())
+	switch {
+	case client.IsNotFound(err):
+		resp.State.RemoveResource(ctx)
+	case err != nil:
 		resp.Diagnostics.AddError("Error reading upload", err.Error())
+	// Iru deletes the file of an icon once the icon is replaced or its item deleted.
+	case upload.State == "detached" && state.FileType.ValueString() == "library_item_icon":
+		resp.State.RemoveResource(ctx)
 	}
 }
 

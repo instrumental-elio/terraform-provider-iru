@@ -2,12 +2,17 @@ package client
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -57,6 +62,14 @@ func formParts(t *testing.T, r *http.Request) (names []string, filename, content
 type sentForm struct {
 	names             []string
 	filename, content string
+}
+
+// failedUploadID is the ID that came with the error.
+func failedUploadID(upload *Upload) string {
+	if upload == nil {
+		return ""
+	}
+	return upload.ID
 }
 
 // uploadingAPI takes one upload, which is pending on the first read.
@@ -109,6 +122,25 @@ func TestCreateUpload(t *testing.T) {
 	}
 }
 
+// A transport error keeps the kind of failure and drops the host.
+func TestWithoutCredentials(t *testing.T) {
+	const host = "bucket.storage.example"
+	refused := &net.OpError{Op: "dial", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 443},
+		Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	for want, cause := range map[string]error{
+		"looking up":         &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: host}},
+		"connection refused": refused,
+		"failed":             x509.HostnameError{Certificate: &x509.Certificate{}, Host: host},
+		"deadline exceeded":  context.DeadlineExceeded,
+		"context canceled":   context.Canceled,
+	} {
+		got := withoutCredentials(&url.Error{Op: "Post", URL: "https://" + host + "/signed-path", Err: cause}).Error()
+		if !strings.Contains(got, want) || strings.Contains(got, host) || strings.Contains(got, "192.0.2.1") {
+			t.Errorf("%v: got %q, want %q without the host", cause, got, want)
+		}
+	}
+}
+
 // uploadAPI answers the POST with ticket and every GET with a pending upload.
 func uploadAPI(t *testing.T, ticket string, onPoll func()) *Client {
 	t.Helper()
@@ -133,7 +165,8 @@ func expectUploadError(t *testing.T, err error, storageURL string, want ...strin
 			t.Errorf("error = %q, want %q in it", err, text)
 		}
 	}
-	for _, secret := range []string{storageURL, "secret-key", "secret-policy", "signed-path"} {
+	host := strings.TrimPrefix(storageURL, "http://")
+	for _, secret := range []string{host, "secret-key", "secret-policy", "signed-path"} {
 		if strings.Contains(err.Error(), secret) {
 			t.Errorf("error leaks %q: %q", secret, err)
 		}
@@ -143,7 +176,14 @@ func expectUploadError(t *testing.T, err error, storageURL string, want ...strin
 // failingUpload creates an upload that does not finish and returns its error.
 func failingUpload(ctx context.Context, t *testing.T, ticket string, onPoll func()) error {
 	t.Helper()
-	_, err := uploadAPI(t, ticket, onPoll).CreateUpload(ctx, "webclip_icon", "a.bin", writeTempFile(t, "a.bin", "bytes"))
+	upload, err := uploadAPI(t, ticket, onPoll).CreateUpload(ctx, "webclip_icon", "a.bin", writeTempFile(t, "a.bin", "bytes"))
+	want := ""
+	if strings.Contains(ticket, `"id"`) {
+		want = "up-1"
+	}
+	if got := failedUploadID(upload); got != want {
+		t.Errorf("upload id = %q with the error, want %q", got, want)
+	}
 	return err
 }
 
@@ -166,7 +206,7 @@ func TestCreateUpload_StorageFailures(t *testing.T) {
 	closed.Close()
 	for name, tc := range map[string]struct{ url, want string }{
 		"refuses":     {refusing.URL, "403"},
-		"unreachable": {closed.URL, "sending the file"},
+		"unreachable": {closed.URL, "connection refused"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ticket := ticketJSON("s3_presigned_post", tc.url+"/signed-path")

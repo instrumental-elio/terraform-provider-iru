@@ -1,8 +1,10 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,6 +43,10 @@ type uploadServer struct {
 	missing    bool
 	requests   []string
 	filenames  []string // of each POST
+	state      string   // of the upload, "uploaded" if empty
+	sha256     string
+	refuse     bool   // the file, by storage
+	onRead     func() // runs before a read is answered
 }
 
 func (s *uploadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,8 +61,19 @@ func (s *uploadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case s.missing:
 		http.NotFound(w, r)
 	default:
-		_, _ = w.Write([]byte(`{"data":{"id":"up-1","state":"uploaded"}}`))
+		s.writeUpload(w)
 	}
+}
+
+func (s *uploadServer) writeUpload(w http.ResponseWriter) {
+	if s.onRead != nil {
+		s.onRead()
+	}
+	upload := map[string]any{"id": "up-1", "state": cmp.Or(s.state, "uploaded"), "sha256": nil}
+	if s.sha256 != "" {
+		upload["sha256"] = s.sha256
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": upload})
 }
 
 func (s *uploadServer) expectRequests(t *testing.T, want ...string) {
@@ -69,11 +86,17 @@ func (s *uploadServer) expectRequests(t *testing.T, want ...string) {
 
 func newUploadTerraform(t *testing.T) (terraform, *uploadServer) {
 	t.Helper()
+	api := &uploadServer{}
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if api.refuse {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`<Error><Policy>secret-policy</Policy></Error>`))
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(storage.Close)
-	api := &uploadServer{storageURL: storage.URL}
+	api.storageURL = storage.URL + "/signed-path"
 	tf := newTerraform(t, api)
 	tf.typeName, tf.object = "iru_upload", uploadObject
 	return tf, api
@@ -88,30 +111,49 @@ func sourceFile(t *testing.T, name, content string) string {
 	return p
 }
 
-// planUpload plans a change of prior to source, proposing what Terraform proposes.
+// planUpload plans a change of prior to source.
 func planUpload(t *testing.T, tf terraform, prior tftypes.Value, source any) *tfprotov6.PlanResourceChangeResponse {
 	t.Helper()
-	var id, sum *string
+	return planConfig(t, tf, prior, uploadValue(nil, source, nil))
+}
+
+// planConfig plans config, proposing as Terraform does the prior computed values.
+func planConfig(t *testing.T, tf terraform, prior, config tftypes.Value) *tfprotov6.PlanResourceChangeResponse {
+	t.Helper()
+	proposed := config
 	if !prior.IsNull() {
-		values := map[string]tftypes.Value{}
-		if err := prior.As(&values); err != nil {
-			t.Fatal(err)
-		}
-		for name, out := range map[string]**string{"id": &id, "source_sha256": &sum} {
-			if err := values[name].As(out); err != nil {
-				t.Fatal(err)
-			}
-		}
+		values := attributesOf(t, prior)
+		proposed = with(t, with(t, config, "id", values["id"]), "source_sha256", values["source_sha256"])
 	}
-	proposed := uploadValue(id, source, sum)
 	resp, err := tf.server.PlanResourceChange(context.Background(), &tfprotov6.PlanResourceChangeRequest{
 		TypeName: tf.typeName, PriorState: dynamic(t, prior),
-		ProposedNewState: dynamic(t, proposed), Config: dynamic(t, uploadValue(nil, source, nil)),
+		ProposedNewState: dynamic(t, proposed), Config: dynamic(t, config),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return resp
+}
+
+func attributesOf(t *testing.T, value tftypes.Value) map[string]tftypes.Value {
+	t.Helper()
+	values := map[string]tftypes.Value{}
+	if err := value.As(&values); err != nil {
+		t.Fatal(err)
+	}
+	return values
+}
+
+// with returns a copy of value with one attribute replaced by a string or a Value.
+func with(t *testing.T, value tftypes.Value, name string, attribute any) tftypes.Value {
+	t.Helper()
+	values := maps.Clone(attributesOf(t, value)) // As shares the map of value
+	replacement, ok := attribute.(tftypes.Value)
+	if !ok {
+		replacement = tftypes.NewValue(tftypes.String, attribute)
+	}
+	values[name] = replacement
+	return tftypes.NewValue(uploadObject, values)
 }
 
 func expectReplace(t *testing.T, resp *tfprotov6.PlanResourceChangeResponse, want bool) {
@@ -195,14 +237,7 @@ func expectReadAndDestroy(t *testing.T, tf terraform, api *uploadServer, state t
 
 func TestUpload_Filename(t *testing.T) {
 	tf, api := newUploadTerraform(t)
-	source := sourceFile(t, "icon.png", "png")
-	config := uploadValue(nil, source, nil)
-	values := map[string]tftypes.Value{}
-	if err := config.As(&values); err != nil {
-		t.Fatal(err)
-	}
-	values["filename"] = tftypes.NewValue(tftypes.String, "logo.png")
-	named := tftypes.NewValue(uploadObject, values)
+	named := with(t, uploadValue(nil, sourceFile(t, "icon.png", "png"), nil), "filename", "logo.png")
 
 	planned, diags := tf.plan(noUpload, named)
 	expectNoDiagnostics(t, diags)
@@ -210,6 +245,23 @@ func TestUpload_Filename(t *testing.T) {
 	expectNoDiagnostics(t, diags)
 	if !slices.Equal(api.filenames, []string{"logo.png"}) {
 		t.Errorf("file names = %q, want logo.png", api.filenames)
+	}
+}
+
+func TestUpload_AttributesThatReplace(t *testing.T) {
+	tf, _ := newUploadTerraform(t)
+	source := sourceFile(t, "icon.png", "png")
+	state := createUpload(t, tf, source)
+	config := uploadValue(nil, source, nil)
+
+	for name, value := range map[string]string{"filename": "logo.png", "file_type": "wallpaper_image"} {
+		t.Run(name, func(t *testing.T) {
+			resp := planConfig(t, tf, state, with(t, config, name, value))
+			expectReplace(t, resp, true)
+			if got := resp.RequiresReplace; len(got) != 1 || !got[0].Equal(tftypes.NewAttributePath().WithAttributeName(name)) {
+				t.Errorf("replaced by %v, want %s", got, name)
+			}
+		})
 	}
 }
 

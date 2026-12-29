@@ -3,12 +3,12 @@
 page_title: "iru_upload Resource - iru"
 subcategory: ""
 description: |-
-  Uploads a file, such as an installer, an icon or an image, so that another resource can name it by id (Iru API v2, Preview). Files up to 5 GB; Linux packages are not supported. Iru deletes a file that no item uses, and the next apply then uploads it again. Destroy only forgets the upload, because the API cannot delete one; Iru deletes it once no item uses it. There is no import: an imported item keeps the literal ID of its file.
+  Uploads a file, such as an installer, an icon or an image, so that another resource can name it by id (Iru API v2, Preview). Files up to 5 GB; Linux packages are not supported. Iru deletes a file that no item uses, and the next apply then uploads it again. A detached library_item_icon upload is such a case; for another detached upload whose file Iru no longer has, terraform apply -replace uploads it again. The file at source must be readable at every plan. Destroy only forgets the upload, because the API cannot delete one; Iru deletes it once no item uses it. There is no import: an imported item keeps the literal ID of its file.
 ---
 
 # iru_upload (Resource)
 
-Uploads a file, such as an installer, an icon or an image, so that another resource can name it by `id` (Iru API v2, Preview). Files up to 5 GB; Linux packages are not supported. Iru deletes a file that no item uses, and the next apply then uploads it again. Destroy only forgets the upload, because the API cannot delete one; Iru deletes it once no item uses it. There is no import: an imported item keeps the literal ID of its file.
+Uploads a file, such as an installer, an icon or an image, so that another resource can name it by `id` (Iru API v2, Preview). Files up to 5 GB; Linux packages are not supported. Iru deletes a file that no item uses, and the next apply then uploads it again. A detached `library_item_icon` upload is such a case; for another detached upload whose file Iru no longer has, `terraform apply -replace` uploads it again. The file at `source` must be readable at every plan. Destroy only forgets the upload, because the API cannot delete one; Iru deletes it once no item uses it. There is no import: an imported item keeps the literal ID of its file.
 
 ## Example Usage
 
@@ -37,7 +37,7 @@ resource "iru_upload" "editor_installer" {
 
 ### Optional
 
-- `filename` (String) Name the file has in Iru. Defaults to the base name of `source`.
+- `filename` (String) Name the file has in Iru. Defaults to the base name of `source`. The name is fixed at upload, so renaming the file later does not change it there.
 
 ### Read-Only
 
