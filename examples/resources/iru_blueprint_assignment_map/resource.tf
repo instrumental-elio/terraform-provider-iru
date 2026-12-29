@@ -13,8 +13,8 @@ resource "iru_blueprint_assignment_map" "core" {
             nodes = [
               {
                 type         = "condition"
-                attribute_id = "device.supervised"
-                operator     = "is"
+                attribute_id = "device.is_supervised"
+                operator     = "equals"
                 value        = true
               },
             ]

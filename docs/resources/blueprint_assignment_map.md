@@ -7,7 +7,7 @@ description: |-
   ~> Do not combine this resource with iru_blueprint_assignment on the same blueprint. Each would undo the changes of the other. To switch to this resource, take the assignments out of state with terraform state rm before you delete them from the configuration. Destroying them would remove the items from devices.
   This resource uses Iru API v2, which Iru labels Preview, so it may change.
   The map decides which apps and profiles devices receive, so the provider protects the one in Iru:
-  Create fails if the blueprint already has a different, non-empty map. Import that map first.Plan asks Iru to validate a changed map without saving it. If the token may not do that, the plan shows a warning.Update fails if the map changed in Iru after the plan.Destroy, or a change of blueprint_id, only removes the map from state. The assignments stay in Iru.
+  Create fails if the blueprint already has a different, non-empty map. Import that map first. This includes a blueprint created with source_id, which starts with the map of its source.Plan asks Iru to validate a changed map without saving it. If the token may not do that, the plan shows a warning.Update fails if the map changed in Iru after the plan.Destroy, or a change of blueprint_id, only removes the map from state. The assignments stay in Iru.
 ---
 
 # iru_blueprint_assignment_map (Resource)
@@ -20,7 +20,7 @@ This resource uses Iru API v2, which Iru labels Preview, so it may change.
 
 The map decides which apps and profiles devices receive, so the provider protects the one in Iru:
 
-- **Create** fails if the blueprint already has a different, non-empty map. Import that map first.
+- **Create** fails if the blueprint already has a different, non-empty map. Import that map first. This includes a blueprint created with `source_id`, which starts with the map of its source.
 - **Plan** asks Iru to validate a changed map without saving it. If the token may not do that, the plan shows a warning.
 - **Update** fails if the map changed in Iru after the plan.
 - **Destroy**, or a change of `blueprint_id`, only removes the map from state. The assignments stay in Iru.
@@ -43,8 +43,8 @@ resource "iru_blueprint_assignment_map" "core" {
             nodes = [
               {
                 type         = "condition"
-                attribute_id = "device.supervised"
-                operator     = "is"
+                attribute_id = "device.is_supervised"
+                operator     = "equals"
                 value        = true
               },
             ]
@@ -67,7 +67,7 @@ resource "iru_blueprint_assignment_map" "core" {
 
 - `all_devices_library_item_ids` (Set of String) IDs of the library items that every device gets. Use `[]` for none.
 - `blueprint_id` (String) ID of the blueprint. Changing it replaces the resource.
-- `conditional_blocks` (String) Conditional rules as JSON, written with `jsonencode` and the field names of the Iru API. Use `jsonencode([])` for none. The order of blocks, branches and conditions matters; the order of `library_item_ids` and of an array `value` does not. Empty fields and the `id` of a block or branch may be left out. An unknown field is an error.
+- `conditional_blocks` (String) Conditional rules as JSON, written with `jsonencode` and the field names of the Iru API. Use `jsonencode([])` for none. The order of blocks, branches and conditions matters; the order of `library_item_ids` and of an array `value` does not. Empty fields may be left out. An unknown field is an error. Iru keeps the `id` of each block and branch you send, and generates a new one on every change for each `id` left out, so keep the IDs of an imported map.
 
 ## Import
 

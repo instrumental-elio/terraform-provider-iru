@@ -85,7 +85,7 @@ with `?page=` / `?limit=&offset=` pagination (limit max 300).
 - POST `/{id}/assign-library-item` (JSON): `{library_item_id, assignment_node_id?}`
   (`assignment_node_id` not required for maps without conditional logic).
 
-## Blueprint assignment maps — /api/v2/blueprints  (Preview; not verified live)
+## Blueprint assignment maps — /api/v2/blueprints  (Preview; reads, PATCH and dry run verified live)
 - GET `/{id}`, PATCH `/{id}` and GET list with `?fields=assignment_map`. Single objects are
   `{"data": {...}}`; lists are `{"data": [...]}`, continued by the `cursor` parameter of
   `Link: <url>; rel="next"`.
@@ -93,9 +93,18 @@ with `?page=` / `?limit=&offset=` pagination (limit max 300).
   `id, conditional_nodes[], else_node`. Branch: `id, conditions, library_item_ids[],
   nested_block`; `else_node` is a branch without `conditions`, and `nested_block` is a block or
   null. Condition: `type, attribute_id, operator, value, nodes[]`.
-- PATCH `{assignment_map}` replaces the parts it sends. With `?dry_run=true` it only validates
-  and answers 204.
-- Errors: `application/problem+json`, `{"errors": [{title, detail, status, pointer}]}`.
+- PATCH `{assignment_map}` replaces the parts it sends.
+  - It keeps the supplied ids of blocks, branches, else branches and nested blocks. Omitted ids
+    are generated.
+  - It keeps the order of blocks, branches, `library_item_ids` and `value` arrays, and version
+    strings such as `"26.10"`.
+  - `else_node: {}` is accepted.
+- PATCH with `?dry_run=true` answers 204 and saves nothing.
+- A refused rule answers 422 with a `pointer` to it. Errors are `application/problem+json`:
+  `{"errors": [{title, detail, status, pointer}]}`.
+- A condition with the operator `is_present` comes back without `value`.
+- `any_of` groups are in the published schema, but every variant tried was refused with 422
+  "Conditions on node ... are invalid". The cause is unknown.
 
 ## Devices — /api/v1/devices  (reads and notes verified live; device PATCH not)
 - GET list returns a **bare array** (no envelope); `limit` (max 300) / `offset` paging.

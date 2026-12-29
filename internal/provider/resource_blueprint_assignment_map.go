@@ -78,7 +78,8 @@ func (r *blueprintAssignmentMapResource) Schema(ctx context.Context, req resourc
 			"would remove the items from devices.\n\n" +
 			"This resource uses Iru API v2, which Iru labels Preview, so it may change.\n\n" +
 			"The map decides which apps and profiles devices receive, so the provider protects the one in Iru:\n\n" +
-			"- **Create** fails if the blueprint already has a different, non-empty map. Import that map first.\n" +
+			"- **Create** fails if the blueprint already has a different, non-empty map. Import that map first. " +
+			"This includes a blueprint created with `source_id`, which starts with the map of its source.\n" +
 			"- **Plan** asks Iru to validate a changed map without saving it. If the token may not do that, the " +
 			"plan shows a warning.\n" +
 			"- **Update** fails if the map changed in Iru after the plan.\n" +
@@ -99,8 +100,9 @@ func (r *blueprintAssignmentMapResource) Schema(ctx context.Context, req resourc
 				CustomType: conditionalBlocksType{},
 				MarkdownDescription: "Conditional rules as JSON, written with `jsonencode` and the field names of the " +
 					"Iru API. Use `jsonencode([])` for none. The order of blocks, branches and conditions matters; " +
-					"the order of `library_item_ids` and of an array `value` does not. Empty fields and the `id` of a " +
-					"block or branch may be left out. An unknown field is an error.",
+					"the order of `library_item_ids` and of an array `value` does not. Empty fields may be " +
+					"left out. An unknown field is an error. Iru keeps the `id` of each block and branch you send, and " +
+					"generates a new one on every change for each `id` left out, so keep the IDs of an imported map.",
 				PlanModifiers: []planmodifier.String{keepEquivalentBlocks{}},
 			},
 		},
