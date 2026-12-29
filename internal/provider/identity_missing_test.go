@@ -30,6 +30,7 @@ func TestRead_MissingObjectWithoutIdentity(t *testing.T) {
 		"in-house app":                    {"iru_in_house_app", missing, byID, byID},
 		"category":                        {categoryType, missing, byID, byID},
 		"ADE integration":                 {adeIntegrationType, missing, byID, byID},
+		"ADE device":                      {adeDeviceType, missing, byID, byID},
 		"assignment, no blueprint":        {"iru_blueprint_assignment", missing, assignment, assignmentIdentity},
 		"assignment, item not in the map": {"iru_blueprint_assignment", empty, assignment, assignmentIdentity},
 		"device note": {"iru_device_note", missing, attrs{"id": "d1:n1", "device_id": "d1", "note_id": "n1"},
@@ -60,6 +61,7 @@ func (tf typedTerraform) expectRemoved(t *testing.T, state, identity attrs) {
 func TestRead_IDSpelling(t *testing.T) {
 	item := func(object string) string { return `{"data":` + object + `}` }
 	ade, _ := json.Marshal(integration("ab1", "Example MDM"))
+	device, _ := json.Marshal(adeDevice("ab1", "EXAMPLE001"))
 	for typeName, answer := range map[typedResource]string{
 		"iru_blueprint":    `{"id":"ab1","name":"Core","type":"classic"}`,
 		"iru_device":       `{"device_id":"ab1","device_name":"Mac"}`,
@@ -67,6 +69,7 @@ func TestRead_IDSpelling(t *testing.T) {
 		"iru_library_item": item(itemJSON("screensaver", `{}`, `,"id":"ab1"`)),
 		categoryType:       item(`{"id":"ab1","slug":null,"name":"Tools","icon":"app","description":null,"position":2}`),
 		adeIntegrationType: item(string(ade)),
+		adeDeviceType:      item(string(device)),
 		customScriptType:   item(scriptJSON(smallConfiguration, `,"id":"ab1"`)),
 	} {
 		typeName.expectSpellingAccepted(t, answer, "AB1", attrs{"id": "AB1"}, attrs{"id": "ab1"})

@@ -114,6 +114,7 @@ func (p *iruProvider) Configure(ctx context.Context, req provider.ConfigureReque
 
 func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		NewADEDeviceResource,
 		NewADEIntegrationResource,
 		NewCustomScriptResource,
 		NewTagResource,
@@ -136,6 +137,7 @@ func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource 
 
 func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResource {
 	return []func() list.ListResource{
+		NewADEDeviceListResource,
 		NewADEIntegrationListResource,
 		NewBlueprintListResource,
 		NewBlueprintAssignmentListResource,
@@ -157,6 +159,7 @@ func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResou
 
 func (p *iruProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		NewADEDevicesDataSource,
 		NewSelfServiceCategoriesDataSource,
 		NewTagsDataSource,
 		NewBlueprintsDataSource,

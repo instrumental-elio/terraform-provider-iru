@@ -49,7 +49,8 @@ such as Auto Apps and FileVault.
 
 Each list resource takes an optional filter: `name` for most types, `type` for
 `iru_library_item`, `blueprint_id` for `iru_blueprint_assignment` and
-`iru_device`, and `device_id` for `iru_device_note`. `iru_blueprint_routing`,
+`iru_device`, `device_id` for `iru_device_note`, and `serial_number` for
+`iru_ade_device`. `iru_blueprint_routing`,
 `iru_self_service_category_order` and `iru_self_service_branding` need none:
 every tenant has one of each.
 
@@ -126,6 +127,8 @@ Generated config is a starting point. Before planning:
 - **`iru_device`:** devices can only be imported, never created, and destroying
   one only removes it from state. Remove `tags`, `user_id` or `asset_tag` from
   the generated config if you don't want Terraform to manage them.
+- **`iru_ade_integration` and `iru_ade_device`:** see
+  [Adopt Automated Device Enrollment](#adopt-automated-device-enrollment).
 - **`iru_self_service_category_order` and `iru_self_service_branding`:** see
   [Adopt Self Service](#adopt-self-service).
 - Replace the IDs in references with resource references, for example
@@ -144,7 +147,8 @@ import blocks.
 
 Destroying a library item or a Self Service category deletes it from Iru, and
 creating it again does not bring everything back, such as the icon of a category.
-So add `prevent_destroy` to the resource:
+Destroying an ADE integration disconnects it from Apple Business Manager. So add
+`prevent_destroy` to the resource:
 
 ```terraform
 lifecycle {
@@ -174,8 +178,8 @@ the object. So:
   If `iru_self_service_category_order` lists the category, put its literal ID
   there instead of the reference.
 
-- After every rename or removal, check that the plan destroys no library item and
-  no category that you want to keep.
+- After every rename or removal, check that the plan destroys no library item, no
+  category and no ADE integration that you want to keep.
 
 ## Adopt Self Service
 
@@ -303,6 +307,185 @@ resource "iru_self_service_branding" "this" {
 - An imported branding has the literal IDs of its logos. Keep them until you have
   new files.
 - When a file changes, it is uploaded again and the branding is updated in place.
+
+## Adopt Automated Device Enrollment
+
+Automated Device Enrollment (ADE) has two resources: `iru_ade_integration` for
+the connection to an MDM server in Apple Business Manager, and `iru_ade_device`
+for a device that has not enrolled yet.
+
+**Confirmed on a real tenant:** only reading and importing an integration, with
+an empty plan after it. **Everything else about ADE is not confirmed:**
+creating, changing, renewing and deleting an integration, and all of
+`iru_ade_device` and `iru_ade_devices`. The API is a Preview, and the provider
+follows its published description. Try a change on a single device or a test
+integration first.
+
+### Import the integration
+
+An import needs no token, and does not renew or change the one that Iru holds.
+
+1. List the integrations, then [generate the config](#2-generate-config):
+
+   ```terraform
+   list "iru_ade_integration" "all" {
+     provider         = iru
+     include_resource = true
+   }
+   ```
+
+2. Leave `server_token_wo` and `server_token_wo_version` out. If Iru has no
+   support email or phone number, add one: both are required, and the plan shows
+   it as a change.
+
+3. Add `prevent_destroy`, because destroying the resource disconnects the
+   integration. **It does not help when the block is removed or renamed:** see
+   [Guard against a deletion](#guard-against-a-deletion).
+
+   ```terraform
+   resource "iru_ade_integration" "business_manager" {
+     device_assignment = {
+       mode         = "blueprint"
+       blueprint_id = iru_blueprint.core.id
+     }
+     support_email = "it@example.com"
+     support_phone = "555-0100"
+
+     lifecycle {
+       prevent_destroy = true
+     }
+   }
+   ```
+
+4. Run `terraform plan`. It must show only the import. **If it wants to create an
+   integration, stop: its import block is missing.**
+
+**A change of `device_assignment` also moves devices:** those of this integration
+that have not enrolled and are still on the old blueprint. The plan does not list
+them. Enrolled devices, and devices on another blueprint, stay where they are. A
+device that you also manage with `iru_ade_device` may be moved too, and its next
+plan then shows that as a difference.
+
+### Renew the server token
+
+The server token expires. `server_token_expires_at` says when, and this check
+warns in every plan of the last 30 days:
+
+```terraform
+check "ade_token" {
+  assert {
+    condition = timecmp(
+      iru_ade_integration.business_manager.server_token_expires_at,
+      timeadd(plantimestamp(), "720h")
+    ) > 0
+    error_message = "Renew the ADE server token within 30 days."
+  }
+}
+```
+
+To renew it:
+
+1. In Apple Business Manager, download a new server token for **the same MDM
+   server**. Iru refuses one for another server.
+
+2. Store the `.p7m` file in base64, on one line, as `ade_server_token` in a file
+   encrypted with [SOPS](https://getsops.io), and delete the `.p7m` file. This
+   prints the value:
+
+   ```shell
+   base64 < server_token.p7m | tr -d '\n'
+   ```
+
+3. Read it as an ephemeral value, which is in neither the plan nor the state.
+   This needs Terraform 1.11 or later, and version 1.3 or later of the
+   `carlpett/sops` provider:
+
+   ```terraform
+   terraform {
+     required_providers {
+       sops = {
+         source  = "carlpett/sops"
+         version = "~> 1.3"
+       }
+     }
+   }
+
+   ephemeral "sops_file" "ade" {
+     source_file = "${path.module}/ade.enc.yaml"
+   }
+   ```
+
+   Do not use the data source `sops_file` for this: it puts the token in the
+   state.
+
+4. Set the token and raise its version, then apply:
+
+   ```terraform
+   resource "iru_ade_integration" "business_manager" {
+     # The other attributes stay as they are.
+     server_token_wo         = ephemeral.sops_file.ade.data["ade_server_token"]
+     server_token_wo_version = 2 # raise it for every new token
+   }
+   ```
+
+Terraform cannot see that the token changed, so only a new
+`server_token_wo_version` renews it. An imported integration has no version:
+**the first apply with a token and a version renews it**. So add them when you
+have a new token, not at the import. If a renewal fails, the state keeps the old
+version, and the next apply tries again.
+
+### Prepare a device
+
+Which resource manages a device depends on whether it has enrolled:
+
+- **Not enrolled yet:** `iru_ade_device`. Its blueprint, user, asset tag and tags
+  apply when it enrolls.
+- **Enrolled:** `iru_device`. Iru then refuses changes through ADE, and
+  `iru_ade_device` cannot import the device.
+
+Most devices need neither: a new one gets the `device_assignment` of its
+integration. Use `iru_ade_device` for the exceptions.
+
+1. Find the ID of the device by its serial number, and import it:
+
+   ```terraform
+   data "iru_ade_devices" "loaner" {
+     serial_number = "EXAMPLE001"
+   }
+
+   import {
+     to = iru_ade_device.loaner
+     id = "00000000-0000-0000-0000-000000000000"
+   }
+   ```
+
+   To adopt many, list `iru_ade_device`, which returns only devices that have not
+   enrolled.
+
+2. Check the settings. All of them are declared: one that you leave out is
+   cleared in Iru. If the blueprint of the device was deleted, the generated
+   config has no `device_assignment`, and you must add one.
+
+3. After an apply that changes `device_assignment` or `ade_library_item_id`, Iru
+   sends a new enrollment profile to Apple in the background. The apply does not
+   wait for it. Look at `last_assignment_result` in `iru_ade_devices` before you
+   hand out the device: null means that Apple has not answered yet.
+
+When the device enrolls, plans show a warning and no difference, so nothing else
+is blocked. Then move it to `iru_device`:
+
+1. Remove the `iru_ade_device` block. The destroy in the plan only removes it from
+   the state; nothing changes in Iru.
+
+2. Import the device into `iru_device` by the `device_id` in the warning. It names
+   tags by their name, not by their ID:
+
+   ```terraform
+   import {
+     to = iru_device.loaner
+     id = "11111111-1111-1111-1111-111111111111"
+   }
+   ```
 
 ## Upload an installer and an icon
 
@@ -618,5 +801,12 @@ Coming from `MScottBlake/iru`, these differ:
   v1.
 - `iru_custom_profile`: `runs_on_vision` is `vision` in
   `install_on_device_families`.
-- ADE devices and integrations and Prism exports aren't supported yet. Leave
-  them out of the `state rm` in step 4 and keep them on the old provider.
+- `iru_ade_integration`: `email` is `support_email` and `phone` is
+  `support_phone`. There is no `mdm_server_token_file`: leave the token out, as
+  in [Import the integration](#import-the-integration).
+- `iru_ade_integration` and `iru_ade_device`: `blueprint_id` and
+  `use_blueprint_routing` are `device_assignment`.
+- `iru_ade_device`: devices that have enrolled cannot be imported. Import them
+  into `iru_device`.
+- Prism exports aren't supported yet. Leave them out of the `state rm` in step 4
+  and keep them on the old provider.

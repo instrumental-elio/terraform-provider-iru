@@ -203,6 +203,53 @@ From the published OpenAPI document. GET is verified live, PATCH is not.
   dark logo, dark mode shows the logo.
 - What Iru does with the file of a logo that was replaced is unknown.
 
+## ADE integrations — /api/v2/ade-integrations (Preview)
+
+From the published OpenAPI document. GET is verified live, the writes are not.
+
+- GET list and GET, PATCH and DELETE `/{id}`: `device_assignment`,
+  `support_email`, `support_phone`, `apple{server_name, ...}`,
+  `server_token{expires_at, ...}`, `sync` and `device_counts`. The support
+  contact and the server name can be null. At most 50 per tenant.
+- `device_assignment`: `{mode: "blueprint", blueprint_id}` or
+  `{mode: "blueprint_routing"}`. It is replaced as a whole.
+- POST takes the settings and `server_token`: the `.p7m` file of the MDM server
+  in Apple Business Manager, in base64, at most 65536 characters. It is never
+  returned. Apple Business Manager makes the token for the key of GET
+  `/public-key`. APNs must be set up first.
+- PATCH changes only the fields it sends, and refuses null. A change of
+  `device_assignment` also moves the devices that have not enrolled and are
+  still on the old blueprint.
+- POST `/{id}/renew` `{server_token}` replaces the token with a new one for the
+  same MDM server. A token that Apple refuses, or one for another server,
+  answers 422 and changes nothing.
+- DELETE removes the devices of the integration from the ADE list. Enrolled
+  devices stay managed, and Apple is not told. It answers 409 while a library
+  item or a rule needs the integration.
+
+## ADE devices — /api/v2/ade-devices (Preview)
+
+From the published OpenAPI document, not verified live.
+
+- GET list, enrolled or not, and GET and PATCH `/{id}`. There is no POST and no
+  DELETE. Filters: `ade_integration_id`, `apple__serial_number` (exact),
+  `is_enrolled` and others.
+- Settings: `device_assignment` as above, `user_id`, `asset_tag`, `tag_ids[]`
+  and `ade_library_item_id`. Read-only: `ade_integration_id`, `device_id`,
+  `apple{serial_number, model, device_family, ...}` and
+  `enrollment_profile{status, last_assignment_result, ...}`.
+- `device_id` is the ID in the Devices API. It is null until the device enrolls,
+  and again after the enrolled device is deleted. `is_enrolled` means that there
+  is one.
+- `device_assignment` is null after its blueprint was deleted.
+- PATCH: a field left out stays. Null clears `user_id`, `asset_tag` and
+  `ade_library_item_id`. `device_assignment` and `tag_ids` refuse null; an empty
+  list removes all tags. `asset_tag` has 1 to 128 characters after trimming.
+- PATCH answers 409 for an enrolled device.
+- After a change of `device_assignment` or `ade_library_item_id`, the enrollment
+  profile goes to Apple in the background. `last_assignment_result` is null until
+  Apple answers `success`, `failed` or `not_accessible`.
+
 ## Devices — /api/v1/devices (reads and notes verified live; device PATCH not)
 
 - GET list returns a **bare array** (no envelope); `limit` (max 300) / `offset`

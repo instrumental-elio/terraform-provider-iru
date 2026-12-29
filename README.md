@@ -7,7 +7,8 @@
 A Terraform provider for [Iru](https://www.iru.com) (formerly Kandji) endpoint
 management: blueprints and their assignments, custom scripts, custom profiles,
 custom and in-house apps, other library items such as Auto Apps and FileVault,
-tags, and device assignments, as code, plus lookups of devices and users.
+tags, device assignments and Automated Device Enrollment (ADE), as code, plus
+lookups of devices and users.
 
 Published to the Terraform Registry as
 [`dmcphearson/iru`](https://registry.terraform.io/providers/dmcphearson/iru),
@@ -24,8 +25,9 @@ with full documentation there.
 
 ## Requirements
 
-- Terraform 1.0 or later. Secrets of `iru_library_item` need Terraform 1.11 or
-  later, and import by resource identity needs 1.12 or later.
+- Terraform 1.0 or later. Secrets of `iru_library_item` and the server token of
+  `iru_ade_integration` need Terraform 1.11 or later, and import by resource
+  identity needs 1.12 or later.
 - An Iru API token with permissions for the endpoints you manage.
 
 OpenTofu is not verified yet.
@@ -82,6 +84,9 @@ resource "iru_custom_app" "tool" {
   file. Whether items can share one is not confirmed.
 - **Uploaded files may stay in Iru.** The API cannot delete an upload, so
   destroying an `iru_upload` does not remove a sensitive file from Iru.
+- **Destroying `iru_ade_integration` disconnects Apple Business Manager.** Set
+  `prevent_destroy`, and know
+  [its limit](./docs/guides/import-existing-tenant.md#guard-against-a-deletion).
 - **One owner per app.** Another tool that changes the same app, such as Iru's
   public [`irupkg`](https://github.com/kandji-inc/irupkg), conflicts with
   Terraform: the next plan shows its change as a difference, and the next apply
@@ -99,12 +104,13 @@ the
 
 API v2 is a **Preview**, so Iru may change it.
 
-- **API v2:** `iru_blueprint_assignment_map`, `iru_custom_app`,
-  `iru_custom_profile`, `iru_custom_script`, `iru_library_item`,
-  `iru_self_service_branding`, `iru_self_service_category`,
-  `iru_self_service_category_order`, `iru_tag` and `iru_upload`, and the data
-  sources `iru_custom_profiles`, `iru_custom_scripts`, `iru_library_items`,
-  `iru_self_service_categories` and `iru_tags`.
+- **API v2:** `iru_ade_device`, `iru_ade_integration`,
+  `iru_blueprint_assignment_map`, `iru_custom_app`, `iru_custom_profile`,
+  `iru_custom_script`, `iru_library_item`, `iru_self_service_branding`,
+  `iru_self_service_category`, `iru_self_service_category_order`, `iru_tag` and
+  `iru_upload`, and the data sources `iru_ade_devices`, `iru_custom_profiles`,
+  `iru_custom_scripts`, `iru_library_items`, `iru_self_service_categories` and
+  `iru_tags`.
 - **API v1:** `iru_blueprint`, `iru_blueprint_assignment`,
   `iru_blueprint_routing`, `iru_device`, `iru_device_note` and
   `iru_in_house_app`, and the other data sources. V2 has no equivalent, or lacks
@@ -164,6 +170,9 @@ Iru API tokens are scoped per endpoint, and a missing permission shows up as a
 | [`iru_self_service_category`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category) | resource | Custom Self Service categories; the API cannot set their icon (Iru API v2, Preview) |
 | [`iru_self_service_category_order`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category_order) | resource | The display order of the custom Self Service categories (Iru API v2, Preview; import only, destroy leaves the order as is) |
 | [`iru_self_service_branding`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_branding) | resource | The header texts and logos of Self Service (Iru API v2, Preview; import only, destroy leaves the branding as is) |
+| [`iru_ade_integration`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/ade_integration) | resource | The connection to an MDM server of Apple Business Manager for ADE, with its server token kept out of state (Iru API v2, Preview; destroy disconnects it) |
+| [`iru_ade_device`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/ade_device) | resource | Blueprint, user, asset tag and tags of a device that has not enrolled yet (Iru API v2, Preview; import only, destroy never touches the device) |
+| [`iru_ade_devices`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/ade_devices) | data source | List the devices from Apple Business Manager, filtered by integration, serial number or enrollment (Iru API v2, Preview) |
 | [`iru_blueprints`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprints) | data source | List blueprints, optionally by name |
 | [`iru_blueprint_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_library_items) | data source | Library items assigned to a blueprint, including ones assigned outside Terraform |
 | [`iru_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/library_items) | data source | Look up library items of any type (Iru API v2, Preview) |
@@ -200,6 +209,11 @@ imported, by a fixed ID: `iru_blueprint_routing` by `blueprint_routing`,
 `iru_self_service_category_order` by `self_service_category_order` and
 `iru_self_service_branding` by `self_service_branding`.
 
+Devices are only imported too: `iru_ade_device` takes one that has not enrolled,
+by its ADE device ID, and `iru_device` one that has, by its device ID. An
+`iru_ade_integration` is imported without its token. See
+[Adopt Automated Device Enrollment](./docs/guides/import-existing-tenant.md#adopt-automated-device-enrollment).
+
 To adopt a whole tenant at once, every resource except `iru_upload` has a list
 resource for `terraform query` (Terraform 1.14 or later), which writes the
 import blocks and config for you. See the
@@ -224,6 +238,8 @@ The Iru API enforces these. The provider checks the first three at plan time.
 - Iru refuses to delete a Self Service category while library items use it. Moving
   the items and removing the category
   [takes two applies](./docs/guides/import-existing-tenant.md#remove-a-category).
+- Iru refuses changes to an `iru_ade_device` once the device has enrolled. Plans
+  then show a warning until you move it to `iru_device`.
 - Only active library items can be assigned to a blueprint.
 - Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
 
