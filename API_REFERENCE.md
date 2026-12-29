@@ -189,7 +189,7 @@ From the published OpenAPI document, not verified live except where marked.
 
 ## Self Service branding — /api/v2/self-service/branding (Preview)
 
-From the published OpenAPI document, not verified live.
+From the published OpenAPI document. GET is verified live, PATCH is not.
 
 - One per tenant. GET and PATCH: `text`, `subtext`, `logo_id`, `dark_logo_id`,
   each null when it is not set. In a PATCH, a field left out stays and a null

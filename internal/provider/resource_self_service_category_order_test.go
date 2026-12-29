@@ -152,7 +152,7 @@ func TestCategoryOrder_Destroy(t *testing.T) {
 	api := newCategoryServer(category("c1", "Tools"))
 	tf := categoryOrderType.terraform(t, api)
 	state, diags := tf.destroy(orderState("c1"))
-	expectDiagnostic(t, diags, isWarning, "unchanged in Iru")
+	expectDiagnostic(t, diags, isWarning, "Removing this resource does not change the order in Iru.")
 	expectValue(t, state, tf.value(nil))
 	api.expectRequests(t)
 }

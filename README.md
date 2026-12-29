@@ -221,7 +221,9 @@ The Iru API enforces these. The provider checks the first three at plan time.
   the API does not return cannot be managed with it.
 - The API cannot set the icon of a Self Service category. A category that is
   deleted and created again gets the default icon.
-- Iru refuses to delete a Self Service category while library items use it.
+- Iru refuses to delete a Self Service category while library items use it. Moving
+  the items and removing the category
+  [takes two applies](./docs/guides/import-existing-tenant.md#remove-a-category).
 - Only active library items can be assigned to a blueprint.
 - Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
 

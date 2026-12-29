@@ -98,6 +98,7 @@ func TestCategory_DeleteInUse(t *testing.T) {
 	tf := categoryType.terraform(t, api)
 	kept, diags := tf.destroy(toolsState)
 	expectDiagnostic(t, diags, isError, "while library items use it")
+	expectDiagnostic(t, diags, isError, "takes two applies")
 	expectDiagnostic(t, diags, isError, "2 Library Items still reference it")
 	expectValue(t, kept, tf.value(toolsState))
 }

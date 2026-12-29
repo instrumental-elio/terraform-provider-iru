@@ -98,7 +98,8 @@ Generated config is a starting point. Before planning:
   ones, are left out. If you also listed `iru_blueprint_assignment`, delete the
   generated assignments of every blueprint whose map you keep.
 - **`iru_library_item`:**
-  - Destroying it deletes the item from Iru, so add `prevent_destroy`.
+  - Destroying it deletes the item from Iru:
+    [guard against that](#guard-against-a-deletion).
   - The config holds everything Iru returns, except the secrets that the
     provider knows. Look for secrets in free-form configuration, such as a
     `custom_settings` payload: they are in the generated file and enter state.
@@ -138,6 +139,40 @@ terraform plan
 
 The plan should show imports and few or no changes. Apply it, then remove the
 import blocks.
+
+### Guard against a deletion
+
+Destroying a library item or a Self Service category deletes it from Iru, and
+creating it again does not bring everything back, such as the icon of a category.
+So add `prevent_destroy` to the resource:
+
+```terraform
+lifecycle {
+  prevent_destroy = true
+}
+```
+
+**It works only while the block stays in the configuration.** When you remove or
+rename the block, `prevent_destroy` goes with it, and Terraform plans to destroy
+the object. So:
+
+- To rename a resource, or to move it into a module, add a `moved` block.
+
+- To stop managing an object without deleting it, replace its block with a
+  `removed` block (Terraform 1.7 or later):
+
+  ```terraform
+  removed {
+    from = iru_self_service_category.developer_tools
+
+    lifecycle {
+      destroy = false
+    }
+  }
+  ```
+
+- After every rename or removal, check that the plan destroys no library item and
+  no category that you want to keep.
 
 ## Adopt Self Service
 
@@ -208,13 +243,32 @@ Know these before you change something:
 
 - **A deleted category loses its icon.** The API cannot set icons, so a category
   that is deleted and created again gets the default one. Change its name and
-  description in place instead, and use a `moved` block to give the resource
-  another address. A `prevent_destroy` guards against an accident.
-- Iru refuses to delete a category while library items use it.
+  description in place instead, and
+  [guard against a deletion](#guard-against-a-deletion).
+- A category that library items use
+  [takes two applies to remove](#remove-a-category).
 - To add a category, add its ID to `category_ids` too. An apply puts a category
   that is not listed after the others, and the next plan shows it as a
   difference. The same goes for one that somebody creates in the Iru console.
+- With literal IDs in `category_ids`, or with a new category that is not in it,
+  Terraform may create or delete a category while the order changes. Iru may then
+  refuse the order; a second apply settles it.
 - Destroying the order or the branding only removes it from the state.
+- **Not confirmed on a real tenant:** creating, renaming and deleting categories,
+  the refusal to delete one in use, changing the order and the branding, and what
+  Iru does with the file of a logo that was replaced. Reading and importing all
+  three resources was confirmed. The API is a Preview, and the provider follows
+  its published description.
+
+### Remove a category
+
+Iru refuses to delete a category while library items use it (error 409). Moving
+the items and removing the category in the same apply fails every time: Terraform
+deletes the category first, Iru refuses, and Terraform then skips the changes to
+the items. It takes two applies:
+
+1. Give the items another category, keep the block of the old one, and apply.
+2. Remove that block and its ID in `category_ids`, and apply again.
 
 ### Upload the logos
 
@@ -246,9 +300,6 @@ resource "iru_self_service_branding" "this" {
 - An imported branding has the literal IDs of its logos. Keep them until you have
   new files.
 - When a file changes, it is uploaded again and the branding is updated in place.
-- **Not confirmed on a real tenant:** changing the order and the branding, and
-  what Iru does with the file of a logo that was replaced. The API is a Preview,
-  and the provider follows its published description.
 
 ## Upload an installer and an icon
 

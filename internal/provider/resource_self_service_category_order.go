@@ -134,7 +134,7 @@ func (r *selfServiceCategoryOrderResource) Update(ctx context.Context, req resou
 // Delete only removes the order from state. It makes no API call.
 func (r *selfServiceCategoryOrderResource) Delete(_ context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
 	resp.Diagnostics.AddWarning("Order of the Self Service categories removed from Terraform state only",
-		"The categories and their order are unchanged in Iru.")
+		"Removing this resource does not change the order in Iru.")
 }
 
 func (r *selfServiceCategoryOrderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

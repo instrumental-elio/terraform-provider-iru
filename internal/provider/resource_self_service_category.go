@@ -45,7 +45,10 @@ func (r *selfServiceCategoryResource) Schema(_ context.Context, _ resource.Schem
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a custom category of Iru Self Service (Iru API v2, Preview). Use its `id` for " +
 			"`self_service.category_id` on scripts and apps. A new category comes after the existing ones.\n\n" +
-			"The built-in sections cannot be managed. Iru refuses to destroy a category while library items use it.",
+			"The built-in sections cannot be managed. Iru refuses to destroy a category while library items " +
+			"use it, so moving them and removing the category takes two applies. First give the items another " +
+			"category, keep the block of the old one, and apply. Then remove that block, and its ID from the " +
+			"`category_ids` of `iru_self_service_category_order`, and apply again.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -168,7 +171,10 @@ func (r *selfServiceCategoryResource) Delete(ctx context.Context, req resource.D
 	detail := err.Error()
 	var refusal *client.APIError
 	if errors.As(err, &refusal) && refusal.StatusCode == http.StatusConflict {
-		detail = "Iru refuses to delete a category while library items use it. Give them another category first.\n\n" + detail
+		detail = "Iru refuses to delete a category while library items use it. Terraform deletes it before it " +
+			"updates the items, so this takes two applies: put the category back in the configuration, give the " +
+			"items another category and apply. Then remove the category, and its ID from category_ids of " +
+			"iru_self_service_category_order, and apply again.\n\n" + detail
 	}
 	resp.Diagnostics.AddError("Error deleting Self Service category", detail)
 }
