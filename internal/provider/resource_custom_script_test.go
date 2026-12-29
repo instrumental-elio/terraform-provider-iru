@@ -79,8 +79,7 @@ func TestCustomScript_UpdateSendsOnlyChanges(t *testing.T) {
 		"name":      {attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
 		"is_active": {attrs{"is_active": true}, patchItem(`{"is_active":true}`)},
 		"icon_id":   {attrs{"icon_id": "c2"}, patchItem(`{"icon_id":"c2"}`)},
-		"script": {attrs{"audit_script": "exit 2"}, patchItem(
-			`{"configuration":` + strings.Replace(fullConfiguration, "exit 1", "exit 2", 1) + `}`)},
+		"script":    {attrs{"audit_script": "exit 2"}, patchConfiguration(`"audit_script":"exit 2"`)},
 		"self_service": {attrs{"self_service": fullSelfService.with(attrs{"display_name": "Other"})}, patchItem(
 			`{"self_service":` + strings.Replace(fullSelfServiceJSON, "Setup", "Other", 1) + `}`)},
 		"liftoff": {attrs{"liftoff": attrs{"mode": "after_liftoff"}}, patchItem(`{"liftoff":{"mode":"after_liftoff"}}`)},
@@ -97,10 +96,9 @@ func TestCustomScript_RemovedFieldsAreCleared(t *testing.T) {
 		"self_service": {attrs{"self_service": nil}, `{"self_service":null}`},
 		"one text": {attrs{"self_service": fullSelfService.with(attrs{"display_name": nil})},
 			`{"self_service":` + strings.Replace(fullSelfServiceJSON, `"Setup"`, `null`, 1) + `}`},
-		"remediation_script": {attrs{"remediation_script": nil},
-			`{"configuration":` + strings.Replace(fullConfiguration, `"exit 0"`, `null`, 1) + `}`},
-		"liftoff": {attrs{"liftoff": nil}, `{"liftoff":null}`},
-		"icon_id": {attrs{"icon_id": nil}, `{"icon_id":null}`},
+		"remediation_script": {attrs{"remediation_script": nil}, `{"configuration":{"remediation_script":null}}`},
+		"liftoff":            {attrs{"liftoff": nil}, `{"liftoff":null}`},
+		"icon_id":            {attrs{"icon_id": nil}, `{"icon_id":null}`},
 	} {
 		t.Run(name, func(t *testing.T) { updateScript(t, tc.changes, patchItem(tc.want)) })
 	}
@@ -109,8 +107,8 @@ func TestCustomScript_RemovedFieldsAreCleared(t *testing.T) {
 		api := fullServer()
 		tf := customScriptType.terraform(t, api)
 		_, _ = tf.apply(fullState, fullScript.with(attrs{"is_active": nil, "restart_after_execution": nil}))
-		api.expectRequests(t, patchItem(`{"is_active":true,"configuration":`+
-			strings.Replace(fullConfiguration, "true", "false", 1)+`}`))
+		api.expectRequests(t, patchItem(
+			`{"is_active":true,"configuration":{"restart_after_execution":false}}`))
 	})
 }
 
@@ -139,8 +137,8 @@ func TestCustomScript_DefaultLiftoff(t *testing.T) {
 
 // expectExactScripts wants state and Iru to hold each script of padded, which has
 // whitespace around it, as it is written. trimmed is the same item without that whitespace,
-// and configuration is that of padded in the API.
-func (r typedResource) expectExactScripts(t *testing.T, item, configuration string, trimmed, padded attrs) {
+// and changed holds the scripts of padded as fields of the configuration in the API.
+func (r typedResource) expectExactScripts(t *testing.T, item, changed string, trimmed, padded attrs) {
 	t.Helper()
 	api := &itemServer{item: item}
 	tf := r.terraform(t, api)
@@ -152,7 +150,7 @@ func (r typedResource) expectExactScripts(t *testing.T, item, configuration stri
 	updated, diags := tf.apply(state(trimmed), padded)
 	expectNoDiagnostics(t, diags)
 	expectValue(t, updated, tf.value(state(padded)))
-	api.expectRequests(t, patchItem(`{"configuration":`+configuration+`}`))
+	api.expectRequests(t, patchConfiguration(changed))
 }
 
 // Iru keeps the whitespace around a script, and a blank line before #! changes how it runs.
@@ -162,9 +160,9 @@ func TestCustomScript_OuterWhitespace(t *testing.T) {
 			"audit_script": text, "remediation_script": text, "restart_after_execution": false,
 		})
 	}
-	const configuration = `{"execution_frequency":"once","audit_script":"\n\techo hi \n",` +
-		`"remediation_script":"\n\techo hi \n","restart_after_execution":false}`
-	customScriptType.expectExactScripts(t, scriptJSON(configuration, ``), configuration,
+	const changed = `"audit_script":"\n\techo hi \n","remediation_script":"\n\techo hi \n"`
+	const configuration = `{"execution_frequency":"once","restart_after_execution":false,` + changed + `}`
+	customScriptType.expectExactScripts(t, scriptJSON(configuration, ``), changed,
 		scripts("echo hi"), scripts("\n\techo hi \n"))
 }
 

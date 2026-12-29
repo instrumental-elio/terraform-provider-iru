@@ -49,7 +49,8 @@ func loadTypedItem[M any, P typedItemModel[M]](ctx context.Context, item *client
 	return m, diags
 }
 
-// changedInput returns the fields of planned that prior does not have.
+// changedInput returns the fields of planned that prior does not have. Of the
+// configuration it keeps only the changed fields; the other objects stay whole.
 func changedInput(planned, prior client.LibraryItemInput) client.LibraryItemInput {
 	if equalPointers(planned.Name, prior.Name) {
 		planned.Name = nil
@@ -70,7 +71,26 @@ func changedInput(planned, prior client.LibraryItemInput) client.LibraryItemInpu
 			*field.planned = nil
 		}
 	}
+	planned.Configuration = changedFields(planned.Configuration, prior.Configuration)
 	return planned
+}
+
+// changedFields returns the top-level fields of planned that prior does not have, each one
+// whole. So an app does not send its installer again with every change. What is not an
+// object is returned as it is.
+func changedFields(planned, prior json.RawMessage) json.RawMessage {
+	var fields, priorFields map[string]json.RawMessage
+	if json.Unmarshal(planned, &fields) != nil || json.Unmarshal(prior, &priorFields) != nil {
+		return planned
+	}
+	maps.DeleteFunc(fields, func(name string, value json.RawMessage) bool {
+		return client.EqualJSON(value, priorFields[name])
+	})
+	changed, err := json.Marshal(fields)
+	if err != nil {
+		return planned
+	}
+	return changed
 }
 
 func equalPointers[T comparable](a, b *T) bool {

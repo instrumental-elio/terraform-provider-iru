@@ -76,9 +76,9 @@ func TestCustomApp_Lifecycle(t *testing.T) {
 	}
 }
 
-// patchConfiguration is the update of fullApp that replaces old in its configuration.
-func patchConfiguration(old, changed string) itemRequest {
-	return patchItem(`{"configuration":` + strings.Replace(fullAppConfiguration, old, changed, 1) + `}`)
+// patchConfiguration is an update that sends only these fields of the configuration.
+func patchConfiguration(fields string) itemRequest {
+	return patchItem(`{"configuration":{` + fields + `}}`)
 }
 
 // appUpdate is a change to an app with its request.
@@ -87,36 +87,38 @@ type appUpdate struct {
 	want    itemRequest
 }
 
-// appUpdates are changes to fullApp. The API documents that a PATCH which names the mode
-// switches to that choice, which drops the fields of the previous one, so installer and
-// install_enforcement are always sent whole, without fields of another mode.
+// appUpdates are changes to fullApp. A field of the configuration that did not change is
+// left out, so that Iru does not get the installer again. The API documents that a PATCH
+// which names the mode switches to that choice, which drops the fields of the previous one,
+// so a changed installer or install_enforcement is sent whole, without fields of another mode.
 var appUpdates = map[string]appUpdate{
 	"nothing": {nil, getItem()},
 	"name":    {attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
 	"icon_id": {attrs{"icon_id": nil}, patchItem(`{"icon_id":null}`)},
 	"liftoff": {attrs{"liftoff": nil}, patchItem(`{"liftoff":null}`)},
 	"zip to package": {attrs{"installer": attrs{"mode": "package", "file_id": "f2"}},
-		patchConfiguration(zipJSON, `{"mode":"package","file_id":"f2"}`)},
+		patchConfiguration(`"installer":{"mode":"package","file_id":"f2"}`)},
 	"zip to disk_image": {attrs{"installer": attrs{"mode": "disk_image", "file_id": "f1"}},
-		patchConfiguration(zipJSON, `{"mode":"disk_image","file_id":"f1"}`)},
+		patchConfiguration(`"installer":{"mode":"disk_image","file_id":"f1"}`)},
 	"unzip_location": {attrs{"installer": attrs{"mode": "zip", "file_id": "f1", "unzip_location": "/opt/new"}},
-		patchConfiguration("/opt/tool", "/opt/new")},
+		patchConfiguration(`"installer":{"mode":"zip","file_id":"f1","unzip_location":"/opt/new"}`)},
 	"audit to install_once": {attrs{"install_enforcement": attrs{"mode": "install_once"}},
-		patchConfiguration(auditJSON, `{"mode":"install_once"}`)},
+		patchConfiguration(`"install_enforcement":{"mode":"install_once"}`)},
 	"audit to self_service_only": {attrs{"install_enforcement": attrs{"mode": "self_service_only"}},
-		patchConfiguration(auditJSON, `{"mode":"self_service_only"}`)},
+		patchConfiguration(`"install_enforcement":{"mode":"self_service_only"}`)},
 	"audit_script": {attrs{"install_enforcement": attrs{"mode": "audit_and_enforce", "audit_script": "exit 9"}},
-		patchConfiguration("exit 1", "exit 9")},
-	"no preinstall_script":  {attrs{"preinstall_script": nil}, patchConfiguration(`"exit 2"`, `null`)},
-	"no postinstall_script": {attrs{"postinstall_script": nil}, patchConfiguration(`"exit 3"`, `null`)},
+		patchConfiguration(`"install_enforcement":{"mode":"audit_and_enforce","audit_script":"exit 9"}`)},
+	"preinstall_script":     {attrs{"preinstall_script": "exit 9"}, patchConfiguration(`"preinstall_script":"exit 9"`)},
+	"no preinstall_script":  {attrs{"preinstall_script": nil}, patchConfiguration(`"preinstall_script":null`)},
+	"no postinstall_script": {attrs{"postinstall_script": nil}, patchConfiguration(`"postinstall_script":null`)},
+	"restart":               {attrs{"restart_after_install": false}, patchConfiguration(`"restart_after_install":false`)},
 }
 
 // smallAppUpdates are changes to smallApp, to a mode that has a field of its own.
 var smallAppUpdates = map[string]appUpdate{
-	"package to zip": {attrs{"installer": fullApp["installer"]},
-		patchItem(`{"configuration":` + appConfiguration(zipJSON, `{"mode":"install_once"}`) + `}`)},
+	"package to zip": {attrs{"installer": fullApp["installer"]}, patchConfiguration(`"installer":` + zipJSON)},
 	"install_once to audit": {attrs{"install_enforcement": fullApp["install_enforcement"]},
-		patchItem(`{"configuration":` + appConfiguration(`{"mode":"package","file_id":"f1"}`, auditJSON) + `}`)},
+		patchConfiguration(`"install_enforcement":` + auditJSON)},
 }
 
 func TestCustomApp_UpdateSendsOnlyChanges(t *testing.T) {
@@ -145,7 +147,8 @@ func TestCustomApp_LeavesSelfService(t *testing.T) {
 	state, diags := tf.apply(smallAppState.with(offered), smallApp)
 	expectNoDiagnostics(t, diags)
 	expectValue(t, state, tf.value(smallAppState))
-	api.expectRequests(t, patchItem(`{"self_service":null,"configuration":`+smallAppConfiguration+`}`))
+	api.expectRequests(t, patchItem(
+		`{"self_service":null,"configuration":{"install_enforcement":{"mode":"install_once"}}}`))
 }
 
 // The ID of a replaced iru_upload is unknown until apply.
@@ -165,7 +168,7 @@ func TestCustomApp_NewInstaller(t *testing.T) {
 	state, diags := tf.apply(fullAppState, fullApp.with(newFile("f2")))
 	expectNoDiagnostics(t, diags)
 	expectValue(t, state, tf.value(fullAppState.with(newFile("f2"))))
-	api.expectRequests(t, patchItem(`{"configuration":`+changed+`}`))
+	api.expectRequests(t, patchConfiguration(`"installer":`+strings.Replace(zipJSON, "f1", "f2", 1)))
 }
 
 // What was changed in the console shows as a difference.
@@ -183,10 +186,10 @@ func TestCustomApp_OuterWhitespace(t *testing.T) {
 			"preinstall_script":   text, "postinstall_script": text, "restart_after_install": false,
 		})
 	}
-	const configuration = `{"installer":{"mode":"package","file_id":"f1"},"install_enforcement":` +
-		`{"mode":"audit_and_enforce","audit_script":"\n\techo hi \n"},"preinstall_script":"\n\techo hi \n",` +
-		`"postinstall_script":"\n\techo hi \n","restart_after_install":false}`
-	customAppType.expectExactScripts(t, appJSON(configuration, ``), configuration,
+	const changed = `"install_enforcement":{"mode":"audit_and_enforce","audit_script":"\n\techo hi \n"},` +
+		`"preinstall_script":"\n\techo hi \n","postinstall_script":"\n\techo hi \n"`
+	const configuration = `{"installer":{"mode":"package","file_id":"f1"},"restart_after_install":false,` + changed + `}`
+	customAppType.expectExactScripts(t, appJSON(configuration, ``), changed,
 		scripts("echo hi"), scripts("\n\techo hi \n"))
 }
 
@@ -207,7 +210,7 @@ func TestCustomApp_OldItem(t *testing.T) {
 	_, _ = tf.apply(old, smallApp.with(attrs{
 		"installer": fullApp["installer"], "install_enforcement": fullApp["install_enforcement"],
 	}))
-	api.expectRequests(t, patchItem(`{"configuration":`+appConfiguration(zipJSON, auditJSON)+`}`))
+	api.expectRequests(t, patchConfiguration(`"installer":`+zipJSON+`,"install_enforcement":`+auditJSON))
 }
 
 // The API promises both objects. Without them the read must still not fail or crash.
