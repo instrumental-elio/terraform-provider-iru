@@ -15,7 +15,8 @@ type typedResource string
 // typedTerraform is Terraform with one resource for a single type of library item.
 type typedTerraform struct {
 	terraform
-	computed []string // the top-level computed attributes
+	computed  []string // the top-level computed attributes
+	writeOnly []string // the top-level write-only attributes
 }
 
 // terraform returns Terraform with the provider configured for api.
@@ -31,6 +32,9 @@ func (r typedResource) terraform(t *testing.T, api http.Handler) typedTerraform 
 	for _, attribute := range schema.Block.Attributes {
 		if attribute.Computed {
 			tf.computed = append(tf.computed, attribute.Name)
+		}
+		if attribute.WriteOnly {
+			tf.writeOnly = append(tf.writeOnly, attribute.Name)
 		}
 	}
 	return tf
@@ -50,7 +54,7 @@ func (tf typedTerraform) validate(config attrs) []*tfprotov6.Diagnostic {
 }
 
 // plan proposes, as Terraform does, the prior value of each computed attribute that is
-// not configured. A nil prior creates.
+// not configured, and no write-only attribute. A nil prior creates.
 func (tf typedTerraform) plan(prior, config attrs) tftypes.Value {
 	tf.t.Helper()
 	planned, diags := tf.planProposed(tf.value(prior), tf.propose(prior, config), tf.value(config))
@@ -64,6 +68,9 @@ func (tf typedTerraform) propose(prior, config attrs) tftypes.Value {
 		if proposed[name] == nil {
 			proposed[name] = prior[name]
 		}
+	}
+	for _, name := range tf.writeOnly {
+		proposed[name] = nil
 	}
 	return tf.value(proposed)
 }

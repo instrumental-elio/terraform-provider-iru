@@ -114,6 +114,7 @@ func (p *iruProvider) Configure(ctx context.Context, req provider.ConfigureReque
 
 func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		NewADEIntegrationResource,
 		NewCustomScriptResource,
 		NewTagResource,
 		NewCustomProfileResource,
@@ -135,6 +136,7 @@ func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource 
 
 func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResource {
 	return []func() list.ListResource{
+		NewADEIntegrationListResource,
 		NewBlueprintListResource,
 		NewBlueprintAssignmentListResource,
 		NewBlueprintAssignmentMapListResource,

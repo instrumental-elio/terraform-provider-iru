@@ -60,10 +60,16 @@ func createV2[T any](ctx context.Context, c *Client, path, what string, body any
 	if err == nil && id(object) == "" {
 		err = errNoID
 	}
-	if errors.Is(err, errDecode) || errors.Is(err, errNoData) || errors.Is(err, errNoID) {
+	if isUnusableAnswer(err) {
 		return nil, fmt.Errorf("the %s may exist, so check Iru before applying again: %w", what, err)
 	}
 	return object, err
+}
+
+// isUnusableAnswer reports whether Iru accepted the request but its answer misses what
+// was asked for.
+func isUnusableAnswer(err error) bool {
+	return errors.Is(err, errDecode) || errors.Is(err, errNoData) || errors.Is(err, errNoID)
 }
 
 // listV2 returns the items of every page. path must not carry a query string.

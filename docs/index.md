@@ -81,6 +81,7 @@ Permissions page.
 | `iru_self_service_category` | API v2: List, Get, Create, Update and Delete Self Service category |
 | `iru_self_service_category_order` | API v2: List and Reorder Self Service categories |
 | `iru_self_service_branding` | API v2: Get and Update Self Service branding |
+| `iru_ade_integration` | API v2: List ADE integrations, and Get, Create, Update, Renew and Delete an ADE integration |
 | `iru_devices`, `iru_device` (data source) | Device Information: Device list, Device ID |
 | `iru_device_details` | Device Information: Device details |
 | `iru_device` (resource) | Device Information: Device list, Device ID, Update a device |

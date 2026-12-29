@@ -35,10 +35,7 @@ func redactSecrets(text string, secrets types.String) string {
 // redactValues is redactSecrets for values, none of which may be empty.
 func redactValues(text string, values []string) string {
 	hidden := make([]bool, len(text)) // the bytes of text that belong to a secret
-	plain := unescaped{text: []byte(text), source: make([]int, len(text)+1)}
-	for i := range plain.source {
-		plain.source[i] = i
-	}
+	plain := asWritten(text)
 	for range maxEscapes + 1 {
 		for _, value := range values {
 			plain.hide(value, hidden)
@@ -88,6 +85,15 @@ func replaceHidden(text string, hidden []bool) string {
 type unescaped struct {
 	text   []byte
 	source []int
+}
+
+// asWritten returns text with its escapes still in it.
+func asWritten(text string) unescaped {
+	u := unescaped{text: []byte(text), source: make([]int, len(text)+1)}
+	for i := range u.source {
+		u.source[i] = i
+	}
+	return u
 }
 
 // hide marks where value is in the original text.
