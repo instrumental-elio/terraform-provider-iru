@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
@@ -36,15 +37,19 @@ const (
 
 // mapServer is an API with one assignment map, for blueprint b1.
 type mapServer struct {
-	assignmentMap string // "" makes the blueprint missing
-	getStatus     int    // answers reads with this error, if set
-	dryRunStatus  int    // 204 if unset
-	saveAs        string // what a write stores, if not the map it sent
+	mu            sync.Mutex
+	assignmentMap string           // "" makes the blueprint missing
+	getStatus     int              // answers reads with this error, if set
+	dryRunStatus  int              // 204 if unset
+	saveAs        string           // what a write stores, if not the map it sent
+	failWrite     http.HandlerFunc // answers writes, if set
 	requests      []string
 	written       string
 }
 
 func (s *mapServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	kind := r.Method
 	if r.URL.Query().Get("dry_run") == "true" {
 		kind = dryRunMap
@@ -61,6 +66,9 @@ func (s *mapServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case kind == dryRunMap:
 		w.WriteHeader(http.StatusNoContent)
+		return
+	case kind == patchMap && s.failWrite != nil:
+		s.failWrite(w, r)
 		return
 	case kind == patchMap:
 		s.save(r)
@@ -82,6 +90,8 @@ func (s *mapServer) save(r *http.Request) {
 
 func (s *mapServer) expectRequests(t *testing.T, want ...string) {
 	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !slices.Equal(s.requests, want) {
 		t.Errorf("requests = %q, want %q", s.requests, want)
 	}

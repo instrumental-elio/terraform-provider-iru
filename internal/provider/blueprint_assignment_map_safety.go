@@ -14,20 +14,38 @@ import (
 // A wrong assignment map can remove apps and profiles from devices. These checks
 // run before every write, and at plan where the values are known.
 
-// overwriteError reports a map in Iru that a write would destroy.
-type overwriteError struct{ message string }
+// existingMapError reports a map in Iru that a create would destroy.
+type existingMapError struct {
+	blueprintID string
+	// replacing is set when the state still holds the map of another blueprint.
+	replacing bool
+}
 
-func (e *overwriteError) Error() string { return e.message }
-
-func existingMapError(blueprintID string) error {
-	return &overwriteError{fmt.Sprintf("Blueprint %s already has an assignment map that differs from the "+
-		"configuration. Overwriting it could remove apps and profiles from devices. Import it, then review "+
-		"the plan:\n\n  terraform import iru_blueprint_assignment_map.<name> %s", blueprintID, blueprintID)}
+func (e *existingMapError) Error() string {
+	advice := "Import it, then review the plan:\n"
+	if e.replacing {
+		advice = "Take the old blueprint's map out of state, import this one, then review the plan:\n\n" +
+			"  terraform state rm iru_blueprint_assignment_map.<name>"
+	}
+	return fmt.Sprintf("Blueprint %s already has an assignment map that differs from the configuration. "+
+		"Overwriting it could remove apps and profiles from devices. %s\n"+
+		"  terraform import iru_blueprint_assignment_map.<name> %s", e.blueprintID, advice, e.blueprintID)
 }
 
 func staleStateError(blueprintID string) error {
-	return &overwriteError{fmt.Sprintf("The assignment map of blueprint %s changed in Iru after this plan "+
-		"was made, so nothing was written. Run terraform plan again to review the change.", blueprintID)}
+	return fmt.Errorf("the assignment map of blueprint %s changed in Iru after this plan was made, so nothing "+
+		"was written. Run terraform plan again to review the change", blueprintID)
+}
+
+// writeError explains what a failed write may have left behind.
+func writeError(blueprintID string, err error) error {
+	outcome := "Iru may or may not have saved the change. Run terraform plan to see the current map before " +
+		"applying again."
+	var apiErr *client.APIError
+	if client.IsNotFound(err) || errors.As(err, &apiErr) && apiErr.StatusCode < http.StatusInternalServerError {
+		outcome = "Nothing was saved."
+	}
+	return fmt.Errorf("updating the assignment map of blueprint %s: %w\n\n%s", blueprintID, err, outcome)
 }
 
 // needsWrite reads the map in Iru and reports whether planned must be written. It
@@ -43,7 +61,7 @@ func (r *blueprintAssignmentMapResource) needsWrite(ctx context.Context, bluepri
 	case current.Equal(planned):
 		return false, nil
 	case prior == nil && !current.IsEmpty():
-		return false, existingMapError(blueprintID)
+		return false, &existingMapError{blueprintID: blueprintID}
 	case prior != nil && !current.Equal(*prior):
 		return false, staleStateError(blueprintID)
 	}
@@ -58,7 +76,7 @@ func (r *blueprintAssignmentMapResource) write(ctx context.Context, blueprintID 
 	}
 	saved, err := r.client.UpdateBlueprintMap(ctx, blueprintID, planned)
 	if err != nil {
-		return fmt.Errorf("updating the assignment map of blueprint %s: %w", blueprintID, err)
+		return writeError(blueprintID, err)
 	}
 	if !saved.AssignmentMap.Equal(planned) {
 		return fmt.Errorf("after the update, Iru returned a different assignment map for blueprint %s than the "+
@@ -75,7 +93,8 @@ func (r *blueprintAssignmentMapResource) ModifyPlan(ctx context.Context, req res
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if prior != nil && (plan == nil || !plan.BlueprintID.Equal(prior.BlueprintID)) {
+	forgets := prior != nil && (plan == nil || !plan.BlueprintID.Equal(prior.BlueprintID))
+	if forgets {
 		resp.Diagnostics.AddWarning("Assignments stay in Iru",
 			fmt.Sprintf("Terraform will forget the assignment map of blueprint %s, but its assignments stay in Iru. "+
 				"Clearing them could remove apps and profiles from devices.", prior.BlueprintID.ValueString()))
@@ -84,51 +103,59 @@ func (r *blueprintAssignmentMapResource) ModifyPlan(ctx context.Context, req res
 	if plan == nil || !req.Plan.Raw.IsFullyKnown() {
 		return
 	}
-	resp.Diagnostics.Append(r.checkPlan(ctx, prior, *plan)...)
+	diags, err := r.checkPlan(ctx, prior, *plan)
+	var existing *existingMapError
+	if errors.As(err, &existing) {
+		existing.replacing = forgets
+	}
+	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(planDiagnostics(err)...)
 }
 
-func (r *blueprintAssignmentMapResource) checkPlan(ctx context.Context, prior *blueprintAssignmentMapModel, plan blueprintAssignmentMapModel) diag.Diagnostics {
+// checkPlan checks a create against the map in Iru, and any change with a dry run.
+func (r *blueprintAssignmentMapResource) checkPlan(ctx context.Context, prior *blueprintAssignmentMapModel, plan blueprintAssignmentMapModel) (diag.Diagnostics, error) {
 	planned, diags := plan.assignmentMap(ctx)
 	if diags.HasError() {
-		return diags
+		return diags, nil
 	}
 	blueprintID := plan.BlueprintID.ValueString()
-	var changed bool
-	var err error
 	if prior == nil {
-		changed, err = r.needsWrite(ctx, blueprintID, nil, planned)
+		needed, err := r.needsWrite(ctx, blueprintID, nil, planned)
+		if err != nil || !needed {
+			return diags, err
+		}
 	} else {
 		current, priorDiags := prior.assignmentMap(ctx)
 		diags.Append(priorDiags...)
-		changed = !current.Equal(planned)
-	}
-	if err == nil && changed && !diags.HasError() {
-		if err = r.client.ValidateBlueprintMap(ctx, blueprintID, planned); err != nil {
-			err = fmt.Errorf("validating the assignment map of blueprint %s: %w", blueprintID, err)
+		if diags.HasError() || current.Equal(planned) {
+			return diags, nil
 		}
 	}
-	diags.Append(planDiagnostics(err)...)
-	return diags
+	if err := r.client.ValidateBlueprintMap(ctx, blueprintID, planned); err != nil {
+		return diags, fmt.Errorf("validating the assignment map of blueprint %s: %w", blueprintID, err)
+	}
+	return diags, nil
 }
 
-// planDiagnostics makes a refusal an error. Any other failure is a warning, because
+// planDiagnostics makes a failed check an error, unless the API could not be asked:
 // a plan must also work with a read-only token.
 func planDiagnostics(err error) diag.Diagnostics {
 	var diags diag.Diagnostics
 	switch {
 	case err == nil:
-	case isRefusal(err):
-		diags.AddError("Assignment map refused", err.Error())
-	default:
+	case isUnavailable(err):
 		diags.AddWarning("Could not check the assignment map",
 			"The plan was not checked against Iru, and the apply may fail: "+err.Error())
+	default:
+		diags.AddError("Assignment map check failed", err.Error())
 	}
 	return diags
 }
 
-func isRefusal(err error) bool {
-	var overwrite *overwriteError
-	if errors.As(err, &overwrite) || client.IsNotFound(err) {
+// isUnavailable reports a failure to reach the API or to be authorised by it.
+func isUnavailable(err error) bool {
+	var transport *client.TransportError
+	if errors.As(err, &transport) {
 		return true
 	}
 	var apiErr *client.APIError
@@ -136,8 +163,8 @@ func isRefusal(err error) bool {
 		return false
 	}
 	switch apiErr.StatusCode {
-	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests:
 		return true
 	}
-	return false
+	return apiErr.StatusCode >= http.StatusInternalServerError
 }

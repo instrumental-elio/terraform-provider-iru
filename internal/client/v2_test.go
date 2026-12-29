@@ -34,7 +34,7 @@ func TestGetV2_MissingDataIsAnError(t *testing.T) {
 	}
 }
 
-func TestPatchV2_SendsBodyAndUnwrapsData(t *testing.T) {
+func TestPatchOnceV2_SendsBodyAndUnwrapsData(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if r.Method != http.MethodPatch || !strings.Contains(string(body), `"name":"new"`) {
@@ -42,9 +42,9 @@ func TestPatchV2_SendsBodyAndUnwrapsData(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"data":{"id":"a","name":"new"}}`))
 	}))
-	tag, err := patchV2[Tag](context.Background(), c, "/api/v2/x/a", Tag{Name: "new"})
+	tag, err := patchOnceV2[Tag](context.Background(), c, "/api/v2/x/a", Tag{Name: "new"})
 	if err != nil {
-		t.Fatalf("patchV2: %v", err)
+		t.Fatalf("patchOnceV2: %v", err)
 	}
 	if tag.ID != "a" || tag.Name != "new" {
 		t.Errorf("decoded = %+v", tag)
@@ -110,6 +110,40 @@ func TestListV2_BadResponsesAreErrors(t *testing.T) {
 	}
 }
 
+func TestNextCursor_LinkForms(t *testing.T) {
+	const next = `</x?cursor=n>; `
+	cases := []struct{ link, want string }{
+		{next + `rel="next"`, "n"},
+		{next + `rel=next`, "n"},
+		{next + `rel="next last"`, "n"},
+		{next + `rel="last next"`, "n"},
+		{next + `REL="Next"`, "n"},
+		{next + `title="t"; rel = next`, "n"},
+		{`</x?cursor=p>; rel="prev", ` + next + `rel="next"`, "n"},
+		{`</x?cursor=p>; rel=prev, ` + next + `rel=next, </x?cursor=l>; rel=last`, "n"},
+		{`</x?cursor=p>; rel="prev"`, ""},
+		{`</x?cursor=p>; rel="nextish"`, ""},
+		{`</x?cursor=p>; title="next"; rel=prev`, ""},
+	}
+	for _, tc := range cases {
+		got, err := nextCursor(http.Header{"Link": {tc.link}})
+		if err != nil || got != tc.want {
+			t.Errorf("%s: cursor = %q, %v, want %q", tc.link, got, err, tc.want)
+		}
+	}
+}
+
+// Any other success could mean that the API ignored dry_run and saved the change.
+func TestDryRunV2_RequiresNoContent(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusAccepted} {
+		c := newTestClient(t, answer(status))
+		err := c.dryRunV2(context.Background(), http.MethodPatch, "/api/v2/x/a", Tag{})
+		if err == nil || !strings.Contains(err.Error(), "may have saved") {
+			t.Errorf("%d: error = %v", status, err)
+		}
+	}
+}
+
 func TestDryRunV2_SendsFlag(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPatch || r.URL.Query().Get("dry_run") != "true" {
@@ -119,6 +153,19 @@ func TestDryRunV2_SendsFlag(t *testing.T) {
 	}))
 	if err := c.dryRunV2(context.Background(), http.MethodPatch, "/api/v2/x/a", Tag{Name: "n"}); err != nil {
 		t.Fatalf("dryRunV2: %v", err)
+	}
+}
+
+func TestNotFoundError_ShowsDetail(t *testing.T) {
+	cases := map[string]string{
+		`{"errors":[{"detail":"No such item.","pointer":"/a"}]}`: "iru API error: not found: No such item. (/a)",
+		`<html>`: "iru API error: not found",
+		``:       "iru API error: not found",
+	}
+	for body, want := range cases {
+		if got := (&NotFoundError{Body: body}).Error(); got != want {
+			t.Errorf("%q: Error() = %q, want %q", body, got, want)
+		}
 	}
 }
 

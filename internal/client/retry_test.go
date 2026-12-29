@@ -33,6 +33,7 @@ func truncateBody(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Length", "100")
 	w.WriteHeader(http.StatusCreated)
 	_, _ = w.Write([]byte(`{`))
+	w.(http.Flusher).Flush()
 	panic(http.ErrAbortHandler)
 }
 
@@ -75,5 +76,41 @@ func TestPOST5xxKeepsAPIError(t *testing.T) {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadGateway {
 		t.Errorf("err = %v, want a 502 APIError", err)
+	}
+}
+
+func TestNoResponseIsATransportError(t *testing.T) {
+	for name, handler := range map[string]http.HandlerFunc{"dropped": dropConnection, "truncated": truncateBody} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			_, err := callsUntilDone(t, method, handler)
+			var transport *TransportError
+			if !errors.As(err, &transport) {
+				t.Errorf("%s %s: err = %v, want a TransportError", method, name, err)
+			}
+		}
+	}
+}
+
+// A replayed map write could overwrite a change made in between.
+func TestUpdateBlueprintMap_SentOnce(t *testing.T) {
+	cases := map[string]http.HandlerFunc{
+		"429":       answer(http.StatusTooManyRequests),
+		"502":       answer(http.StatusBadGateway),
+		"dropped":   dropConnection,
+		"truncated": truncateBody,
+	}
+	orig := baseRetryDelay
+	baseRetryDelay = time.Millisecond
+	t.Cleanup(func() { baseRetryDelay = orig })
+	for name, handler := range cases {
+		var calls int32
+		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			atomic.AddInt32(&calls, 1)
+			handler(w, r)
+		}))
+		_, err := c.UpdateBlueprintMap(context.Background(), "b1", AssignmentMap{})
+		if err == nil || atomic.LoadInt32(&calls) != 1 {
+			t.Errorf("%s: %d calls, error %v; want one call and an error", name, calls, err)
+		}
 	}
 }

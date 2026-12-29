@@ -118,10 +118,11 @@ func (c *Client) GetBlueprintMap(ctx context.Context, blueprintID string) (*Blue
 	return raw.decode()
 }
 
-// UpdateBlueprintMap replaces the whole assignment map of a blueprint.
+// UpdateBlueprintMap replaces the whole assignment map of a blueprint. It is never
+// retried: a replay could overwrite a change made in Iru after the first attempt.
 func (c *Client) UpdateBlueprintMap(ctx context.Context, blueprintID string, m AssignmentMap) (*BlueprintMap, error) {
 	body := assignmentMapRequest{AssignmentMap: m.writable()}
-	raw, err := patchV2[blueprintMapResponse](ctx, c, blueprintMapPath(blueprintID), body)
+	raw, err := patchOnceV2[blueprintMapResponse](ctx, c, blueprintMapPath(blueprintID), body)
 	if err != nil {
 		return nil, err
 	}

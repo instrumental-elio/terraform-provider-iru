@@ -57,10 +57,24 @@ type NotFoundError struct {
 	Body string
 }
 
-func (e *NotFoundError) Error() string { return "iru API error: not found" }
+func (e *NotFoundError) Error() string {
+	if message := problemMessage(e.Body); message != "" {
+		return "iru API error: not found: " + message
+	}
+	return "iru API error: not found"
+}
 
 // IsNotFound reports whether err is (or wraps) a NotFoundError.
 func IsNotFound(err error) bool {
 	var nfe *NotFoundError
 	return errors.As(err, &nfe)
 }
+
+// TransportError is a request that got no complete response. Iru may have acted on it.
+type TransportError struct {
+	Err error
+}
+
+func (e *TransportError) Error() string { return e.Err.Error() }
+
+func (e *TransportError) Unwrap() error { return e.Err }

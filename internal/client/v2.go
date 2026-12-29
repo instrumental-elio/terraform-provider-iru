@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -15,23 +16,31 @@ import (
 
 const v2PageSize = "500"
 
-var linkPattern = regexp.MustCompile(`<([^>]*)>([^<]*)`)
+var (
+	linkPattern = regexp.MustCompile(`<([^>]*)>([^<]*)`)
+	// relPattern matches a rel parameter, quoted or not.
+	relPattern = regexp.MustCompile(`(?i);\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))`)
+)
 
 type dataEnvelope[T any] struct {
 	Data *T `json:"data"`
 }
 
 func getV2[T any](ctx context.Context, c *Client, path string) (*T, error) {
-	return requestV2[T](ctx, c, http.MethodGet, path, nil)
+	return requestV2[T](ctx, c.DoJSON, http.MethodGet, path, nil)
 }
 
-func patchV2[T any](ctx context.Context, c *Client, path string, body any) (*T, error) {
-	return requestV2[T](ctx, c, http.MethodPatch, path, body)
+// patchOnceV2 sends the change a single time, whatever the failure.
+func patchOnceV2[T any](ctx context.Context, c *Client, path string, body any) (*T, error) {
+	return requestV2[T](ctx, c.doJSONOnce, http.MethodPatch, path, body)
 }
 
-func requestV2[T any](ctx context.Context, c *Client, method, path string, body any) (*T, error) {
+// sender is DoJSON or doJSONOnce.
+type sender func(ctx context.Context, method, path string, body, out any) error
+
+func requestV2[T any](ctx context.Context, send sender, method, path string, body any) (*T, error) {
 	var env dataEnvelope[T]
-	if err := c.DoJSON(ctx, method, path, body, &env); err != nil {
+	if err := send(ctx, method, path, body, &env); err != nil {
 		return nil, err
 	}
 	if env.Data == nil {
@@ -70,14 +79,14 @@ func listV2[T any](ctx context.Context, c *Client, path string, query url.Values
 // pageV2 fetches one page and returns its items and the next cursor.
 func pageV2[T any](ctx context.Context, c *Client, pathAndQuery string) ([]T, string, error) {
 	var env dataEnvelope[[]T]
-	header, err := c.do(ctx, http.MethodGet, pathAndQuery, "", nil, &env)
+	resp, err := c.do(ctx, http.MethodGet, pathAndQuery, "", nil, &env)
 	if err != nil {
 		return nil, "", err
 	}
 	if env.Data == nil {
 		return nil, "", errors.New("response has no data")
 	}
-	cursor, err := nextCursor(header)
+	cursor, err := nextCursor(resp.header)
 	return *env.Data, cursor, err
 }
 
@@ -86,7 +95,7 @@ func pageV2[T any](ctx context.Context, c *Client, pathAndQuery string) ([]T, st
 func nextCursor(header http.Header) (string, error) {
 	links := strings.Join(header.Values("Link"), ",")
 	for _, match := range linkPattern.FindAllStringSubmatch(links, -1) {
-		if !strings.Contains(match[2], `rel="next"`) {
+		if !isNext(match[2]) {
 			continue
 		}
 		next, err := url.Parse(match[1])
@@ -102,11 +111,25 @@ func nextCursor(header http.Header) (string, error) {
 	return "", nil
 }
 
+// isNext reports whether the parameters of a link give it the relation "next".
+func isNext(parameters string) bool {
+	rel := relPattern.FindStringSubmatch(parameters)
+	return rel != nil && slices.Contains(strings.Fields(strings.ToLower(rel[1]+rel[2])), "next")
+}
+
 // dryRunV2 asks the API to validate a change without applying it.
 func (c *Client) dryRunV2(ctx context.Context, method, path string, body any) error {
 	separator := "?"
 	if containsQuery(path) {
 		separator = "&"
 	}
-	return c.DoJSON(ctx, method, path+separator+"dry_run=true", body, nil)
+	resp, err := c.doJSON(ctx, method, path+separator+"dry_run=true", body, nil)
+	if err != nil {
+		return err
+	}
+	if resp.status != http.StatusNoContent {
+		return fmt.Errorf("%s %s: the dry run answered %d instead of 204, so the API may have saved the change",
+			method, path, resp.status)
+	}
+	return nil
 }

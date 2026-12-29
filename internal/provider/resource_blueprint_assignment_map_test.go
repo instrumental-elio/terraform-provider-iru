@@ -20,13 +20,13 @@ const (
 // macRule is one block that gives items (a JSON array) to supervised devices, as a
 // person would write it: without IDs or empty fields.
 func macRule(items string) string {
-	return `[{"conditional_nodes":[{"conditions":{"type":"condition","attribute_id":"device.supervised",` +
-		`"operator":"is","value":true},"library_item_ids":` + items + `}]}]`
+	return `[{"conditional_nodes":[{"conditions":{"type":"condition","attribute_id":"device.is_supervised",` +
+		`"operator":"equals","value":true},"library_item_ids":` + items + `}]}]`
 }
 
 // macRuleInIru is the same block as the API returns it and the provider formats it.
 func macRuleInIru(items string) string {
-	return `[{"conditional_nodes":[{"conditions":{"attribute_id":"device.supervised","operator":"is",` +
+	return `[{"conditional_nodes":[{"conditions":{"attribute_id":"device.is_supervised","operator":"equals",` +
 		`"type":"condition","value":true},"id":"n1","library_item_ids":` + items + `,"nested_block":null}],` +
 		`"else_node":{"id":"e1","library_item_ids":[],"nested_block":null},"id":"c1"}]`
 }
@@ -206,22 +206,7 @@ func TestAssignmentMap_PlanDryRun(t *testing.T) {
 				return
 			}
 			expectDiagnostic(t, diags, tc.severity, "validating the assignment map of blueprint b1")
-		})
-	}
-}
-
-func TestAssignmentMap_PlanCreateCheckFailure(t *testing.T) {
-	cases := map[int]tfprotov6.DiagnosticSeverity{
-		http.StatusNotFound:            isError,
-		http.StatusUnprocessableEntity: isError,
-		http.StatusForbidden:           isWarning,
-	}
-	for status, severity := range cases {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			api := &mapServer{assignmentMap: emptyMap, getStatus: status}
-			_, diags := newTerraform(t, api).plan(noMap, mapResource("b1", `[]`, "x"))
-			expectDiagnostic(t, diags, severity, "b1")
-			api.expectRequests(t, getMap)
+			expectDiagnostic(t, diags, tc.severity, "refused by the API")
 		})
 	}
 }

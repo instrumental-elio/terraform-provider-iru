@@ -14,7 +14,7 @@ import (
 const roundTripJSON = `[{"conditional_nodes":[{"conditions":{"nodes":[` +
 	`{"attribute_id":"device.name","operator":"is","type":"condition","value":"a\u003cb\u0026c"},` +
 	`{"nodes":[{"attribute_id":"device.macos","operator":"gte","type":"condition","value":26.10},` +
-	`{"attribute_id":"device.supervised","operator":"is","type":"condition","value":true},` +
+	`{"attribute_id":"device.is_supervised","operator":"equals","type":"condition","value":true},` +
 	`{"attribute_id":"device.model","operator":"in","type":"condition","value":["b","a"]}],"type":"any_of"}],` +
 	`"type":"all_of"},"id":"n1","library_item_ids":["li-2","li-1"],"nested_block":{"conditional_nodes":[` +
 	`{"conditions":{"type":"all_of"},"library_item_ids":[],"nested_block":{"conditional_nodes":[],` +

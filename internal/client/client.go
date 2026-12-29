@@ -57,16 +57,45 @@ func (c *Client) SetHTTPClient(h *http.Client) { c.httpClient = h }
 // DoJSON performs a request with a JSON body (or nil) and decodes a JSON response
 // into out (or nil to ignore the body). It retries transient failures.
 func (c *Client) DoJSON(ctx context.Context, method, path string, body, out interface{}) error {
-	var reqBody []byte
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("encoding request body: %w", err)
-		}
-		reqBody = b
-	}
-	_, err := c.do(ctx, method, path, "application/json", reqBody, out)
+	_, err := c.doJSON(ctx, method, path, body, out)
 	return err
+}
+
+func (c *Client) doJSON(ctx context.Context, method, path string, body, out any) (*response, error) {
+	reqBody, err := encodeJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	return c.do(ctx, method, path, "application/json", reqBody, out)
+}
+
+func encodeJSON(body any) ([]byte, error) {
+	if body == nil {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("encoding request body: %w", err)
+	}
+	return encoded, nil
+}
+
+// doJSONOnce is DoJSON without retries, for a write that must not be replayed over
+// a change made in between.
+func (c *Client) doJSONOnce(ctx context.Context, method, path string, body, out any) error {
+	reqBody, err := encodeJSON(body)
+	if err != nil {
+		return err
+	}
+	req, err := c.newRequest(ctx, method, path, "application/json", reqBody)
+	if err != nil {
+		return err
+	}
+	resp, err := c.roundTrip(req)
+	if err != nil {
+		return err
+	}
+	return resp.decode(out)
 }
 
 // DoRaw performs a request with a caller-provided content type and raw body bytes.
@@ -87,8 +116,8 @@ func unknownOutcome(err error) error {
 }
 
 // do sends a request, retrying transient failures, decodes the response into out
-// and returns the response headers.
-func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out any) (http.Header, error) {
+// and returns the response.
+func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out any) (*response, error) {
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
@@ -109,7 +138,7 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 		if err != nil {
 			return nil, err
 		}
-		return resp.header, resp.decode(out)
+		return resp, resp.decode(out)
 	}
 	return nil, fmt.Errorf("request failed after %d retries: %w", maxRetries, lastErr)
 }
@@ -161,12 +190,12 @@ func (c *Client) attempt(req *http.Request) (resp *response, retry bool, err err
 func (c *Client) roundTrip(req *http.Request) (*response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, &TransportError{err}
 	}
 	body, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if err != nil {
-		return nil, fmt.Errorf("reading response (status %d): %w", resp.StatusCode, err)
+		return nil, &TransportError{fmt.Errorf("reading response (status %d): %w", resp.StatusCode, err)}
 	}
 	return &response{status: resp.StatusCode, header: resp.Header, body: body}, nil
 }
