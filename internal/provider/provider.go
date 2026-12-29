@@ -120,6 +120,7 @@ func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource 
 		NewCustomAppResource,
 		NewBlueprintResource,
 		NewBlueprintAssignmentResource,
+		NewBlueprintAssignmentMapResource,
 		NewInHouseAppResource,
 		NewBlueprintRoutingResource,
 		NewDeviceResource,
@@ -131,6 +132,7 @@ func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResou
 	return []func() list.ListResource{
 		NewBlueprintListResource,
 		NewBlueprintAssignmentListResource,
+		NewBlueprintAssignmentMapListResource,
 		NewCustomAppListResource,
 		NewCustomProfileListResource,
 		NewCustomScriptListResource,

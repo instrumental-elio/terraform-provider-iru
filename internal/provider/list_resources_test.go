@@ -37,6 +37,8 @@ func fakeTenant(t *testing.T) *client.Client {
 		"/api/v1/blueprints/b2":                    `{"id":"b2","name":"Lab","type":"map"}`,
 		"/api/v1/blueprints/b1/list-library-items": `{"count":1,"results":[{"id":"s1","name":"Hello"}]}`,
 		"/api/v1/blueprints/b2/list-library-items": `{"count":0,"results":[]}`,
+		"/api/v2/blueprints": `{"data":[{"id":"b1","name":"Mapped","assignment_map":` +
+			mapInIru(macRuleInIru(`["s1"]`), `["p1"]`) + `},{"id":"b2","name":"Classic","assignment_map":null}]}`,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := pages[r.URL.Path]
@@ -127,6 +129,7 @@ func TestListResources(t *testing.T) {
 		{NewCustomAppListResource, "Tool", "a1"},
 		{NewInHouseAppListResource, "Field", "i1"},
 		{NewBlueprintAssignmentListResource, "Core / Hello", "s1"},
+		{NewBlueprintAssignmentMapListResource, "Mapped", "b1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.displayName, func(t *testing.T) {
@@ -147,8 +150,12 @@ func TestListResources(t *testing.T) {
 			if got.ValueString() != tc.identityID {
 				t.Errorf("identity %s = %q, want %q", attr, got.ValueString(), tc.identityID)
 			}
+			idAttr := "id"
+			if tc.displayName == "Mapped" {
+				idAttr = "blueprint_id"
+			}
 			var id types.String
-			r.Resource.GetAttribute(context.Background(), path.Root("id"), &id)
+			r.Resource.GetAttribute(context.Background(), path.Root(idAttr), &id)
 			if id.IsNull() || id.ValueString() == "" {
 				t.Error("resource id not set")
 			}
@@ -175,5 +182,20 @@ func TestListResources_ProfileCarriesProfileFile(t *testing.T) {
 	r.Resource.GetAttribute(context.Background(), path.Root("profile_file"), &pf)
 	if pf.ValueString() != "<plist/>" {
 		t.Errorf("profile_file = %q, want <plist/>", pf.ValueString())
+	}
+}
+
+// The generated config must hold the whole map. The fake tenant has no v2 endpoint
+// for one blueprint, so this also shows that none is requested.
+func TestListResources_AssignmentMapCarriesRules(t *testing.T) {
+	name := "Mapped"
+	got := runList(t, NewBlueprintAssignmentMapListResource, &name)
+	if len(got) != 1 {
+		t.Fatalf("got %d results, want 1", len(got))
+	}
+	expectValue(t, got[0].Resource.Raw, mapResource("b1", macRuleInIru(`["s1"]`), "p1"))
+	other := "Other"
+	if got := runList(t, NewBlueprintAssignmentMapListResource, &other); len(got) != 0 {
+		t.Errorf("name filter: got %d results, want none", len(got))
 	}
 }

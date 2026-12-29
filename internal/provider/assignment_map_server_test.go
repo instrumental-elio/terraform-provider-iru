@@ -1,0 +1,234 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/dmcphearson/terraform-provider-iru/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+)
+
+// The assignment map tests go through the provider server, as Terraform does, so
+// that validation, plan modifiers and semantic equality all take part.
+
+const assignmentMapType = "iru_blueprint_assignment_map"
+
+var assignmentMapObject = tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+	"blueprint_id":                 tftypes.String,
+	"all_devices_library_item_ids": tftypes.Set{ElementType: tftypes.String},
+	"conditional_blocks":           tftypes.String,
+}}
+
+// Requests recorded by mapServer.
+const (
+	getMap    = "GET"
+	dryRunMap = "DRY RUN"
+	patchMap  = "PATCH"
+)
+
+// mapServer is an API with one assignment map, for blueprint b1.
+type mapServer struct {
+	assignmentMap string // "" makes the blueprint missing
+	getStatus     int    // answers reads with this error, if set
+	dryRunStatus  int    // 204 if unset
+	saveAs        string // what a write stores, if not the map it sent
+	requests      []string
+	written       string
+}
+
+func (s *mapServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	kind := r.Method
+	if r.URL.Query().Get("dry_run") == "true" {
+		kind = dryRunMap
+	}
+	s.requests = append(s.requests, kind)
+	status := map[string]int{getMap: s.getStatus, dryRunMap: s.dryRunStatus}[kind]
+	switch {
+	case status != 0:
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"errors":[{"detail":"refused by the API"}]}`))
+		return
+	case r.URL.Path != "/api/v2/blueprints/b1" || s.assignmentMap == "":
+		http.NotFound(w, r)
+		return
+	case kind == dryRunMap:
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case kind == patchMap:
+		s.save(r)
+	}
+	_, _ = w.Write([]byte(`{"data":{"id":"b1","name":"Core","assignment_map":` + s.assignmentMap + `}}`))
+}
+
+func (s *mapServer) save(r *http.Request) {
+	var body struct {
+		AssignmentMap json.RawMessage `json:"assignment_map"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	s.written = string(body.AssignmentMap)
+	s.assignmentMap = s.written
+	if s.saveAs != "" {
+		s.assignmentMap = s.saveAs
+	}
+}
+
+func (s *mapServer) expectRequests(t *testing.T, want ...string) {
+	t.Helper()
+	if !slices.Equal(s.requests, want) {
+		t.Errorf("requests = %q, want %q", s.requests, want)
+	}
+	s.requests = nil
+}
+
+// localProvider is the provider with a client for a local server.
+type localProvider struct {
+	*iruProvider
+	client *client.Client
+}
+
+func (p localProvider) Configure(_ context.Context, _ provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	resp.ResourceData = p.client
+}
+
+// terraform sends the requests Terraform core would.
+type terraform struct {
+	t      *testing.T
+	server tfprotov6.ProviderServer
+}
+
+func newTerraform(t *testing.T, api http.Handler) terraform {
+	t.Helper()
+	srv := httptest.NewServer(api)
+	t.Cleanup(srv.Close)
+	local := localProvider{&iruProvider{}, client.New(srv.URL, "test-token", "test")}
+	server, err := providerserver.NewProtocol6WithError(local)()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := tftypes.NewValue(tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"api_url": tftypes.String, "api_token": tftypes.String,
+	}}, map[string]tftypes.Value{
+		"api_url": tftypes.NewValue(tftypes.String, nil), "api_token": tftypes.NewValue(tftypes.String, nil),
+	})
+	_, err = server.ConfigureProvider(context.Background(), &tfprotov6.ConfigureProviderRequest{Config: dynamic(t, config)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return terraform{t, server}
+}
+
+func (tf terraform) validate(config tftypes.Value) []*tfprotov6.Diagnostic {
+	tf.t.Helper()
+	resp, err := tf.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+		TypeName: assignmentMapType, Config: dynamic(tf.t, config),
+	})
+	if err != nil {
+		tf.t.Fatal(err)
+	}
+	return resp.Diagnostics
+}
+
+func (tf terraform) plan(prior, config tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
+	resp, err := tf.server.PlanResourceChange(context.Background(), &tfprotov6.PlanResourceChangeRequest{
+		TypeName: assignmentMapType, PriorState: dynamic(tf.t, prior),
+		ProposedNewState: dynamic(tf.t, config), Config: dynamic(tf.t, config),
+	})
+	if err != nil {
+		tf.t.Fatal(err)
+	}
+	return static(tf.t, resp.PlannedState), resp.Diagnostics
+}
+
+func (tf terraform) apply(prior, planned tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
+	resp, err := tf.server.ApplyResourceChange(context.Background(), &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: assignmentMapType, PriorState: dynamic(tf.t, prior),
+		PlannedState: dynamic(tf.t, planned), Config: dynamic(tf.t, planned),
+	})
+	if err != nil {
+		tf.t.Fatal(err)
+	}
+	return static(tf.t, resp.NewState), resp.Diagnostics
+}
+
+func (tf terraform) read(state tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
+	resp, err := tf.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
+		TypeName: assignmentMapType, CurrentState: dynamic(tf.t, state),
+	})
+	if err != nil {
+		tf.t.Fatal(err)
+	}
+	return static(tf.t, resp.NewState), resp.Diagnostics
+}
+
+func dynamic(t *testing.T, value tftypes.Value) *tfprotov6.DynamicValue {
+	t.Helper()
+	out, err := tfprotov6.NewDynamicValue(value.Type(), value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &out
+}
+
+func static(t *testing.T, value *tfprotov6.DynamicValue) tftypes.Value {
+	t.Helper()
+	if value == nil {
+		return noMap
+	}
+	out, err := value.Unmarshal(assignmentMapObject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+var noMap = tftypes.NewValue(assignmentMapObject, nil)
+
+// mapResource is a configuration, plan or state. Any argument may be unknown.
+func mapResource(blueprintID, blocks any, items ...any) tftypes.Value {
+	elements := make([]tftypes.Value, len(items))
+	for i, item := range items {
+		elements[i] = tftypes.NewValue(tftypes.String, item)
+	}
+	return tftypes.NewValue(assignmentMapObject, map[string]tftypes.Value{
+		"blueprint_id":                 tftypes.NewValue(tftypes.String, blueprintID),
+		"all_devices_library_item_ids": tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, elements),
+		"conditional_blocks":           tftypes.NewValue(tftypes.String, blocks),
+	})
+}
+
+func expectValue(t *testing.T, got, want tftypes.Value) {
+	t.Helper()
+	if !got.Equal(want) {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func expectNoDiagnostics(t *testing.T, diags []*tfprotov6.Diagnostic) {
+	t.Helper()
+	for _, d := range diags {
+		t.Errorf("unexpected %s: %s: %s", d.Severity, d.Summary, d.Detail)
+	}
+}
+
+// expectDiagnostic wants exactly one diagnostic, of this severity, containing text.
+func expectDiagnostic(t *testing.T, diags []*tfprotov6.Diagnostic, severity tfprotov6.DiagnosticSeverity, text string) {
+	t.Helper()
+	if len(diags) != 1 {
+		t.Fatalf("got %d diagnostics, want 1", len(diags))
+	}
+	d := diags[0]
+	if d.Severity != severity || !strings.Contains(d.Summary+"\n"+d.Detail, text) {
+		t.Errorf("got %s: %s: %s\nwant %s containing %q", d.Severity, d.Summary, d.Detail, severity, text)
+	}
+}

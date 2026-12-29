@@ -43,7 +43,7 @@ func TestGetResourceIdentitySchemas(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		t.Errorf("diagnostic: %s: %s", d.Summary, d.Detail)
 	}
-	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_in_house_app"}
+	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_blueprint_assignment_map", "iru_in_house_app"}
 	for _, name := range want {
 		if _, ok := resp.IdentitySchemas[name]; !ok {
 			t.Errorf("%s has no identity schema", name)
@@ -54,11 +54,19 @@ func TestGetResourceIdentitySchemas(t *testing.T) {
 // Import blocks with identity = { id = ... } must land the id in state.
 func TestImportState_ByIdentity(t *testing.T) {
 	ctx := context.Background()
-	for _, newRes := range []func() resource.Resource{
-		NewCustomScriptResource, NewCustomProfileResource, NewTagResource, NewCustomAppResource, NewBlueprintResource,
-		NewInHouseAppResource,
+	for _, tc := range []struct {
+		newRes func() resource.Resource
+		attr   string // state attribute that holds the identity
+	}{
+		{NewCustomScriptResource, "id"},
+		{NewCustomProfileResource, "id"},
+		{NewTagResource, "id"},
+		{NewCustomAppResource, "id"},
+		{NewBlueprintResource, "id"},
+		{NewInHouseAppResource, "id"},
+		{NewBlueprintAssignmentMapResource, "blueprint_id"},
 	} {
-		r := newRes()
+		r := tc.newRes()
 		state, ident := emptyStateAndIdentity(t, r)
 		if d := ident.Set(ctx, idIdentityModel{ID: types.StringValue("abc")}); d.HasError() {
 			t.Fatal(d)
@@ -69,9 +77,9 @@ func TestImportState_ByIdentity(t *testing.T) {
 			t.Fatalf("%T: %v", r, resp.Diagnostics)
 		}
 		var id types.String
-		resp.State.GetAttribute(ctx, path.Root("id"), &id)
+		resp.State.GetAttribute(ctx, path.Root(tc.attr), &id)
 		if id.ValueString() != "abc" {
-			t.Errorf("%T: state id = %q, want abc", r, id.ValueString())
+			t.Errorf("%T: state %s = %q, want abc", r, tc.attr, id.ValueString())
 		}
 	}
 }
@@ -148,5 +156,17 @@ func TestBlueprintAssignmentImport(t *testing.T) {
 				t.Errorf("state = %+v", m)
 			}
 		})
+	}
+}
+
+func TestAssignmentMap_ImportByID(t *testing.T) {
+	r := &blueprintAssignmentMapResource{}
+	state, identity := emptyStateAndIdentity(t, r)
+	resp := &resource.ImportStateResponse{State: state, Identity: identity}
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: "b1", Identity: identity}, resp)
+	var got types.String
+	resp.State.GetAttribute(context.Background(), path.Root("blueprint_id"), &got)
+	if resp.Diagnostics.HasError() || got.ValueString() != "b1" {
+		t.Errorf("blueprint_id = %s, diagnostics %v", got, resp.Diagnostics)
 	}
 }

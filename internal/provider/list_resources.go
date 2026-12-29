@@ -36,7 +36,9 @@ type iruListResource struct {
 	// filterAttr is the optional config attribute that narrows the listing.
 	filterAttr string
 	filterDesc string
-	entries    func(ctx context.Context, c *client.Client, filter string) ([]listEntry, error)
+	// note is optional and ends the description.
+	note    string
+	entries func(ctx context.Context, c *client.Client, filter string) ([]listEntry, error)
 }
 
 func (r *iruListResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -44,8 +46,12 @@ func (r *iruListResource) Metadata(ctx context.Context, req resource.MetadataReq
 }
 
 func (r *iruListResource) ListResourceConfigSchema(ctx context.Context, req list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
+	description := fmt.Sprintf("Lists existing `iru_%s` objects for `terraform query`.", r.typeName)
+	if r.note != "" {
+		description += " " + r.note
+	}
 	resp.Schema = listschema.Schema{
-		MarkdownDescription: fmt.Sprintf("Lists existing `iru_%s` objects for `terraform query`.", r.typeName),
+		MarkdownDescription: description,
 		Attributes: map[string]listschema.Attribute{
 			r.filterAttr: listschema.StringAttribute{
 				Optional:            true,

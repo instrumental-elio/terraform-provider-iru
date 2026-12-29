@@ -89,6 +89,7 @@ are listed on the registry.
 |------|------|---------|
 | [`iru_blueprint`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint) | resource | Blueprints (new ones are `map`; existing classic blueprints can be imported) |
 | [`iru_blueprint_assignment`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint_assignment) | resource | Assign a library item to a blueprint |
+| [`iru_blueprint_assignment_map`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint_assignment_map) | resource | The complete assignment map of a blueprint, with its conditional rules (Iru API v2, Preview; destroy leaves the assignments as is) |
 | [`iru_custom_app`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/custom_app) | resource | Custom apps; uploads the installer from a local `source` path |
 | [`iru_in_house_app`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/in_house_app) | resource | In-house `.ipa` apps for iPhone, iPad and Apple TV; uploads from `source` |
 | [`iru_custom_profile`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/custom_profile) | resource | Custom configuration profiles from a `.mobileconfig` |
@@ -123,7 +124,8 @@ import {
 ```
 
 Blueprint assignments import as `blueprint_id:library_item_id`, plus
-`:assignment_node_id` on map blueprints that use conditional logic.
+`:assignment_node_id` on map blueprints that use conditional logic. Assignment maps
+import by the blueprint ID.
 
 To adopt a whole tenant at once, every resource has a list resource for
 `terraform query` (Terraform 1.14 or later), which writes the import blocks and

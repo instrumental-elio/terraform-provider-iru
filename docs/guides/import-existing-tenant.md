@@ -34,6 +34,10 @@ list "iru_blueprint_assignment" "all" {
 }
 ```
 
+For a map blueprint with conditional rules, list `iru_blueprint_assignment_map`
+instead of `iru_blueprint_assignment`: it brings in the rules as well. Never manage
+one blueprint with both.
+
 Each list resource takes an optional filter: `name` for most types, `blueprint_id`
 for `iru_blueprint_assignment` and `iru_device`, and `device_id` for
 `iru_device_note`. `iru_blueprint_routing` needs none.
@@ -60,6 +64,10 @@ Generated config is a starting point. Before planning:
 - **`iru_blueprint_assignment`:** node IDs on map blueprints can't be read back, so
   generated assignments have no `assignment_node_id`. Moving an item between nodes in
   the Iru UI doesn't cause drift.
+- **`iru_blueprint_assignment_map`:** the rules are in `conditional_blocks`, with the
+  IDs of blocks and branches. Blueprints without a map, such as classic ones, are left
+  out. If you also listed `iru_blueprint_assignment`, delete the generated assignments
+  of every blueprint whose map you keep.
 - **`iru_device`:** devices can only be imported, never created, and destroying one only
   removes it from state. Remove `tags`, `user_id` or `asset_tag` from the generated
   config if you don't want Terraform to manage them.

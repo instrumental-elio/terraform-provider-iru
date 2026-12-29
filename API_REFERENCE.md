@@ -85,6 +85,18 @@ with `?page=` / `?limit=&offset=` pagination (limit max 300).
 - POST `/{id}/assign-library-item` (JSON): `{library_item_id, assignment_node_id?}`
   (`assignment_node_id` not required for maps without conditional logic).
 
+## Blueprint assignment maps — /api/v2/blueprints  (Preview; not verified live)
+- GET `/{id}`, PATCH `/{id}` and GET list with `?fields=assignment_map`. Single objects are
+  `{"data": {...}}`; lists are `{"data": [...]}`, continued by the `cursor` parameter of
+  `Link: <url>; rel="next"`.
+- `assignment_map`: `all_devices{library_item_ids[]}`, `conditional_blocks[]`. Block:
+  `id, conditional_nodes[], else_node`. Branch: `id, conditions, library_item_ids[],
+  nested_block`; `else_node` is a branch without `conditions`, and `nested_block` is a block or
+  null. Condition: `type, attribute_id, operator, value, nodes[]`.
+- PATCH `{assignment_map}` replaces the parts it sends. With `?dry_run=true` it only validates
+  and answers 204.
+- Errors: `application/problem+json`, `{"errors": [{title, detail, status, pointer}]}`.
+
 ## Devices — /api/v1/devices  (reads and notes verified live; device PATCH not)
 - GET list returns a **bare array** (no envelope); `limit` (max 300) / `offset` paging.
   Filters: `blueprint_id`, `platform` (`Mac|iPad|iPhone|AppleTV`), `serial_number`,
