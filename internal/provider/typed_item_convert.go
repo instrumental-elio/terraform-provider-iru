@@ -130,7 +130,7 @@ func atBody[M any, P typedItemModel[M]](pointer string) bool {
 }
 
 // hideBodies returns the message of err without the bodies of models, which the API may
-// quote. They are searched without their outer whitespace, which Iru may strip. A detail
+// quote. They are searched without their outer whitespace, which a quote may lack. A detail
 // about a body is left out, because it may quote only a part of it.
 func hideBodies[M any, P typedItemModel[M]](err error, models ...*M) string {
 	var texts []string

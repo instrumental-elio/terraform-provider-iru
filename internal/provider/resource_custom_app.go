@@ -142,7 +142,4 @@ func (m *customAppModel) load(ctx context.Context, item *client.LibraryItem) dia
 
 func (m *customAppModel) keepEquivalent(prior *customAppModel) {
 	m.keepDefaultLiftoff(prior.itemPresentation)
-	m.InstallEnforcement = keepAuditScript(prior.InstallEnforcement, m.InstallEnforcement)
-	m.PreinstallScript = keepScript(prior.PreinstallScript, m.PreinstallScript)
-	m.PostinstallScript = keepScript(prior.PostinstallScript, m.PostinstallScript)
 }

@@ -134,6 +134,4 @@ func (m *customScriptModel) load(ctx context.Context, item *client.LibraryItem) 
 
 func (m *customScriptModel) keepEquivalent(prior *customScriptModel) {
 	m.keepDefaultLiftoff(prior.itemPresentation)
-	m.AuditScript = keepScript(prior.AuditScript, m.AuditScript)
-	m.RemediationScript = keepScript(prior.RemediationScript, m.RemediationScript)
 }

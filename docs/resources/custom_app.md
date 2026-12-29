@@ -113,8 +113,8 @@ resource "iru_custom_app" "editor" {
 - `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and the next plan then uploads it again.
 - `is_active` (Boolean) Whether the item is active. Defaults to `true`.
 - `liftoff` (Attributes) What Liftoff does with the item while it sets up a device. Without it, the item is installed or run during Liftoff and shown under its own name. (see [below for nested schema](#nestedatt--liftoff))
-- `postinstall_script` (String) Script that runs as root after the installation. Leading and trailing whitespace is ignored in comparisons.
-- `preinstall_script` (String) Script that runs as root before the installation. Leading and trailing whitespace is ignored in comparisons.
+- `postinstall_script` (String) Script that runs as root after the installation. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
+- `preinstall_script` (String) Script that runs as root before the installation. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
 - `restart_after_install` (Boolean) Whether the Mac restarts after the app is installed. Users see a countdown of 30 minutes. Defaults to `false`.
 - `self_service` (Attributes) How Self Service offers the item. Without it, the item is not in Self Service. (see [below for nested schema](#nestedatt--self_service))
 
@@ -131,7 +131,7 @@ Required:
 
 Optional:
 
-- `audit_script` (String) Script that checks the app, which runs as root. An exit code other than 0 installs the app again. Required with the mode `audit_and_enforce`, and refused with the others. Leading and trailing whitespace is ignored in comparisons.
+- `audit_script` (String) Script that checks the app, which runs as root. An exit code other than 0 installs the app again. Required with the mode `audit_and_enforce`, and refused with the others. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
 
 
 <a id="nestedatt--installer"></a>

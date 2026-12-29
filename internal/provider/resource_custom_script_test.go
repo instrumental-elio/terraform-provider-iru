@@ -137,24 +137,35 @@ func TestCustomScript_DefaultLiftoff(t *testing.T) {
 	}
 }
 
-func TestCustomScript_OuterWhitespace(t *testing.T) {
-	const inIru, configured = "echo hi", "\n\techo hi \n"
-	api := &itemServer{item: scriptJSON(`{"execution_frequency":"once","audit_script":"echo hi",`+
-		`"remediation_script":"echo hi","restart_after_execution":false}`, ``)}
-	tf := customScriptType.terraform(t, api)
-	scripts := func(text string) attrs { return attrs{"audit_script": text, "remediation_script": text} }
-	config, imported := smallScript.with(scripts(configured)), smallState.with(scripts(inIru))
+// expectExactScripts wants state and Iru to hold each script of padded, which has
+// whitespace around it, as it is written. trimmed is the same item without that whitespace,
+// and configuration is that of padded in the API.
+func (r typedResource) expectExactScripts(t *testing.T, item, configuration string, trimmed, padded attrs) {
+	t.Helper()
+	api := &itemServer{item: item}
+	tf := r.terraform(t, api)
+	state := func(config attrs) attrs { return config.with(attrs{"id": "i1", "is_active": true}) }
 
-	// The configured text stays in state.
-	created, diags := tf.apply(nil, config)
+	tf.expectSettled(state(padded), padded)
+	expectValue(t, tf.read(state(trimmed)), tf.value(state(padded)))
+	api.expectRequests(t, getItem(), getItem())
+	updated, diags := tf.apply(state(trimmed), padded)
 	expectNoDiagnostics(t, diags)
-	expectValue(t, created, tf.value(smallState.with(scripts(configured))))
-	tf.expectSettled(smallState.with(scripts(configured)), config)
-	// So does the text of Iru, after an import.
-	expectValue(t, tf.plan(imported, config), tf.value(imported))
-	// Whitespace inside the script is a difference.
-	changed := scripts("echo  hi")
-	expectValue(t, tf.plan(imported, smallScript.with(changed)), tf.value(smallState.with(changed)))
+	expectValue(t, updated, tf.value(state(padded)))
+	api.expectRequests(t, patchItem(`{"configuration":`+configuration+`}`))
+}
+
+// Iru keeps the whitespace around a script, and a blank line before #! changes how it runs.
+func TestCustomScript_OuterWhitespace(t *testing.T) {
+	scripts := func(text string) attrs {
+		return smallScript.with(attrs{
+			"audit_script": text, "remediation_script": text, "restart_after_execution": false,
+		})
+	}
+	const configuration = `{"execution_frequency":"once","audit_script":"\n\techo hi \n",` +
+		`"remediation_script":"\n\techo hi \n","restart_after_execution":false}`
+	customScriptType.expectExactScripts(t, scriptJSON(configuration, ``), configuration,
+		scripts("echo hi"), scripts("\n\techo hi \n"))
 }
 
 // Old items can lack values that Iru now requires.

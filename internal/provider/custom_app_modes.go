@@ -12,8 +12,8 @@ import (
 
 // The two objects of a custom app whose fields depend on their mode. The API refuses a
 // field of another mode, even null. The API documents that a PATCH which names the mode
-// switches to that choice, so the provider always sends the mode with all its fields. That
-// Iru then drops the fields of the previous mode has not been confirmed on a tenant.
+// switches to that choice, and on a real tenant it drops the fields of the previous mode.
+// So the provider always sends the mode with all its fields.
 
 const (
 	installerZip    = "zip"
@@ -88,18 +88,6 @@ func installEnforcementAttribute() schema.SingleNestedAttribute {
 func stringField(object types.Object, name string) types.String {
 	value, _ := object.Attributes()[name].(types.String)
 	return value
-}
-
-// keepAuditScript returns current, an install_enforcement, with the audit_script of prior
-// if that is the same script.
-func keepAuditScript(prior, current types.Object) types.Object {
-	if current.IsNull() {
-		return current
-	}
-	const field = "audit_script"
-	attributes := current.Attributes()
-	attributes[field] = keepScript(stringField(prior, field), stringField(current, field))
-	return types.ObjectValueMust(nestedTypes(installEnforcementAttribute()), attributes)
 }
 
 // fieldOfMode requires field with mode, and refuses it with every other mode.

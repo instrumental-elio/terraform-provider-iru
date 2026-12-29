@@ -6,11 +6,11 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
@@ -43,7 +43,7 @@ func scriptNames(attributes map[string]schema.Attribute) []string {
 		case schema.SingleNestedAttribute:
 			names = append(names, scriptNames(attribute.Attributes)...)
 		case schema.StringAttribute:
-			if slices.Contains(attribute.PlanModifiers, planmodifier.String(keepEquivalentScript{})) {
+			if strings.HasSuffix(name, "_script") {
 				names = append(names, name)
 			}
 		}

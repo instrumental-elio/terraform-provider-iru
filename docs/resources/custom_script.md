@@ -72,7 +72,7 @@ resource "iru_custom_script" "reset_printing" {
 
 ### Required
 
-- `audit_script` (String) The script, which runs as root. An exit code other than 0 runs `remediation_script`, or raises an alert if there is none. Leading and trailing whitespace is ignored in comparisons.
+- `audit_script` (String) The script, which runs as root. An exit code other than 0 runs `remediation_script`, or raises an alert if there is none. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
 - `execution_frequency` (String) How often the script runs: `once`, `every_15_minutes`, `daily` or `self_service_only`. The last one runs it only from Self Service and needs `self_service`.
 - `name` (String) Name of the item, 256 characters at most.
 
@@ -81,7 +81,7 @@ resource "iru_custom_script" "reset_printing" {
 - `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and the next plan then uploads it again.
 - `is_active` (Boolean) Whether the item is active. Defaults to `true`.
 - `liftoff` (Attributes) What Liftoff does with the item while it sets up a device. Without it, the item is installed or run during Liftoff and shown under its own name. (see [below for nested schema](#nestedatt--liftoff))
-- `remediation_script` (String) Script that runs when `audit_script` fails. Leading and trailing whitespace is ignored in comparisons.
+- `remediation_script` (String) Script that runs when `audit_script` fails. Iru stores it exactly as written, so whitespace at the start or the end is a difference too.
 - `restart_after_execution` (Boolean) Whether the Mac restarts after the script succeeds. Defaults to `false`.
 - `self_service` (Attributes) How Self Service offers the item. Without it, the item is not in Self Service. (see [below for nested schema](#nestedatt--self_service))
 

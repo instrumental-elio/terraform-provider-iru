@@ -88,9 +88,8 @@ type appUpdate struct {
 }
 
 // appUpdates are changes to fullApp. The API documents that a PATCH which names the mode
-// switches to that choice, so installer and install_enforcement are always sent whole,
-// without fields of another mode. That Iru then drops the fields of the previous mode has
-// not been confirmed on a tenant.
+// switches to that choice, which drops the fields of the previous one, so installer and
+// install_enforcement are always sent whole, without fields of another mode.
 var appUpdates = map[string]appUpdate{
 	"nothing": {nil, getItem()},
 	"name":    {attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
@@ -178,28 +177,17 @@ func TestCustomApp_ReadShowsDrift(t *testing.T) {
 }
 
 func TestCustomApp_OuterWhitespace(t *testing.T) {
-	const configured = "\n\techo hi \n"
 	scripts := func(text string) attrs {
-		return attrs{
+		return smallApp.with(attrs{
 			"install_enforcement": attrs{"mode": "audit_and_enforce", "audit_script": text},
-			"preinstall_script":   text, "postinstall_script": text,
-		}
+			"preinstall_script":   text, "postinstall_script": text, "restart_after_install": false,
+		})
 	}
-	tf := customAppType.terraform(t, appServer(`{"installer":{"mode":"package","file_id":"f1"},`+
-		`"install_enforcement":{"mode":"audit_and_enforce","audit_script":"echo hi"},"preinstall_script":"echo hi",`+
-		`"postinstall_script":"echo hi","restart_after_install":false}`, ``))
-	config, imported := smallApp.with(scripts(configured)), smallAppState.with(scripts("echo hi"))
-
-	// The configured text stays in state.
-	created, diags := tf.apply(nil, config)
-	expectNoDiagnostics(t, diags)
-	expectValue(t, created, tf.value(smallAppState.with(scripts(configured))))
-	tf.expectSettled(smallAppState.with(scripts(configured)), config)
-	// So does the text of Iru, after an import.
-	expectValue(t, tf.plan(imported, config), tf.value(imported))
-	// Whitespace inside a script is a difference.
-	changed := scripts("echo  hi")
-	expectValue(t, tf.plan(imported, smallApp.with(changed)), tf.value(smallAppState.with(changed)))
+	const configuration = `{"installer":{"mode":"package","file_id":"f1"},"install_enforcement":` +
+		`{"mode":"audit_and_enforce","audit_script":"\n\techo hi \n"},"preinstall_script":"\n\techo hi \n",` +
+		`"postinstall_script":"\n\techo hi \n","restart_after_install":false}`
+	customAppType.expectExactScripts(t, appJSON(configuration, ``), configuration,
+		scripts("echo hi"), scripts("\n\techo hi \n"))
 }
 
 // Old items can lack values that Iru now requires. The configuration has to add them.
