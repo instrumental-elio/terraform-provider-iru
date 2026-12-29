@@ -2,47 +2,46 @@ package provider
 
 import (
 	"encoding/base64"
-	"slices"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// minTokenPart is the length from which a word of an error counts as a part of the token.
-// A shorter one may be an ordinary word that is in the token by chance.
-const minTokenPart = 16
+// tokenPart is the length from which text that is also in the token counts as a part of
+// it. Shorter text may be in the token by chance.
+const tokenPart = 16
 
-// hideServerToken returns the message of err without token, which the API may quote whole
-// or in part, in base64 or decoded. The rest stays, because it has the reason of Apple.
+// hideServerToken returns the message of err without token, in base64 or decoded, which
+// the API may quote whole or cut off. Every part of tokenPart bytes or more is hidden. A
+// shorter part stays visible, and so does the rest, because it has the reason of Apple.
 func hideServerToken(err error, token types.String) string {
-	message := err.Error()
-	if token.ValueString() == "" {
-		return message
-	}
 	forms := []string{token.ValueString()}
-	if decoded, err := base64.StdEncoding.DecodeString(token.ValueString()); err == nil && len(decoded) > 0 {
+	if decoded, err := base64.StdEncoding.DecodeString(token.ValueString()); err == nil {
 		forms = append(forms, string(decoded))
 	}
-	return redactValues(message, slices.Concat(forms, quotedParts(message, forms)))
-}
-
-// quotedParts returns the words of message, with and without its JSON escapes, that are a
-// part of one of forms. The decoded token is a text with lines of base64.
-func quotedParts(message string, forms []string) []string {
-	var parts []string
-	plain := asWritten(message)
-	for range maxEscapes + 1 {
-		for _, word := range strings.FieldsFunc(string(plain.text), notBase64) {
-			isPart := func(form string) bool { return strings.Contains(form, word) }
-			if len(word) >= minTokenPart && slices.ContainsFunc(forms, isPart) {
-				parts = append(parts, word)
+	parts, short := indexParts(forms)
+	return redactMarked(err.Error(), func(plain unescaped, hidden []bool) {
+		for _, form := range short {
+			plain.hide(form, hidden)
+		}
+		for i := 0; i+tokenPart <= len(plain.text); i++ {
+			if parts[string(plain.text[i:i+tokenPart])] {
+				plain.mark(i, i+tokenPart, hidden)
 			}
 		}
-		plain = plain.unescape()
-	}
-	return parts
+	})
 }
 
-func notBase64(char rune) bool {
-	return !strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=", char)
+// indexParts returns every part of tokenPart bytes of forms, so that a search takes time
+// linear in the text, and the forms that are too short to have one.
+func indexParts(forms []string) (parts map[string]bool, short []string) {
+	parts = map[string]bool{}
+	for _, form := range forms {
+		if form != "" && len(form) < tokenPart {
+			short = append(short, form)
+		}
+		for i := 0; i+tokenPart <= len(form); i++ {
+			parts[form[i:i+tokenPart]] = true
+		}
+	}
+	return parts, short
 }

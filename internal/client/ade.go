@@ -81,6 +81,9 @@ func (c *Client) UpdateADEIntegration(ctx context.Context, id string, in ADEInte
 func (c *Client) RenewADEIntegration(ctx context.Context, id, serverToken string) (*ADEIntegration, error) {
 	body := map[string]string{"server_token": serverToken}
 	integration, err := requestV2[ADEIntegration](ctx, c.DoJSON, http.MethodPost, adeIntegrationPath(id)+"/renew", body)
+	if err == nil && integration.ID == "" {
+		err = errNoID
+	}
 	if isUnusableAnswer(err) {
 		return nil, fmt.Errorf("the ADE integration may have the new server token, so check Iru before applying again: %w", err)
 	}

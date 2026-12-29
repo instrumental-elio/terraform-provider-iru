@@ -34,12 +34,23 @@ func redactSecrets(text string, secrets types.String) string {
 
 // redactValues is redactSecrets for values, none of which may be empty.
 func redactValues(text string, values []string) string {
-	hidden := make([]bool, len(text)) // the bytes of text that belong to a secret
-	plain := asWritten(text)
-	for range maxEscapes + 1 {
+	return redactMarked(text, func(plain unescaped, hidden []bool) {
 		for _, value := range values {
 			plain.hide(value, hidden)
 		}
+	})
+}
+
+// redactMarked replaces the bytes of text that mark sets in hidden. mark gets text as it
+// is, and then without each level of escapes.
+func redactMarked(text string, mark func(plain unescaped, hidden []bool)) string {
+	hidden := make([]bool, len(text)) // the bytes of text that belong to a secret
+	plain := unescaped{text: []byte(text), source: make([]int, len(text)+1)}
+	for i := range plain.source {
+		plain.source[i] = i
+	}
+	for range maxEscapes + 1 {
+		mark(plain, hidden)
 		plain = plain.unescape()
 	}
 	return replaceHidden(text, hidden)
@@ -87,15 +98,6 @@ type unescaped struct {
 	source []int
 }
 
-// asWritten returns text with its escapes still in it.
-func asWritten(text string) unescaped {
-	u := unescaped{text: []byte(text), source: make([]int, len(text)+1)}
-	for i := range u.source {
-		u.source[i] = i
-	}
-	return u
-}
-
 // hide marks where value is in the original text.
 func (u unescaped) hide(value string, hidden []bool) {
 	for from := 0; ; from++ {
@@ -104,9 +106,14 @@ func (u unescaped) hide(value string, hidden []bool) {
 			return
 		}
 		from += i
-		for position := u.source[from]; position < u.source[from+len(value)]; position++ {
-			hidden[position] = true
-		}
+		u.mark(from, from+len(value), hidden)
+	}
+}
+
+// mark hides, in the original text, the bytes of u from start up to end.
+func (u unescaped) mark(start, end int, hidden []bool) {
+	for position := u.source[start]; position < u.source[end]; position++ {
+		hidden[position] = true
 	}
 }
 

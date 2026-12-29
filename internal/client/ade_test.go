@@ -106,6 +106,7 @@ func TestRenewADEIntegration_SentOnce(t *testing.T) {
 		"truncated": {truncateBody, "may have already applied it"},
 		"not JSON":  {respond(`<html>`), "may have the new server token"},
 		"no data":   {respond(`{}`), "may have the new server token"},
+		"no ID":     {respond(`{"data":{}}`), "may have the new server token"},
 	} {
 		var calls int32
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

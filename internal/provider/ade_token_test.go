@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
@@ -98,6 +101,11 @@ func tokenErrors() map[string]string {
 		return `{"errors":[{"detail":"Apple says T_C_NOT_SIGNED ` + detail + `","pointer":"/server_token"}]}`
 	}
 	return map[string]string{
+		"after equals":    problem("server_token=" + serverToken[:60] + "..."),
+		"after equals, 2": problem("token=" + serverToken[:60] + "..."),
+		"after a slash":   problem("/server_token/" + serverToken[:60] + "..."),
+		"almost whole":    problem("token=" + serverToken[:len(serverToken)-1]),
+		"glued middle":    problem("x=" + serverToken[33:81] + "=x"),
 		"nothing":         problem("today"),
 		"base64":          problem("for " + serverToken),
 		"escaped base64":  problem("for " + strings.ReplaceAll(serverToken, "T", `\u0054`)),
@@ -129,6 +137,38 @@ func TestADEIntegration_ErrorHidesToken(t *testing.T) {
 					t.Errorf("the reason of Apple is missing: %q", output.text.String())
 				}
 			})
+		}
+	}
+}
+
+// A token has up to 65536 characters, and an error may quote it more than once.
+func TestHideServerToken_Large(t *testing.T) {
+	file := make([]byte, 49152)
+	state := uint32(1)
+	for i := range file {
+		state = state*1664525 + 1013904223
+		file[i] = byte(state >> 24)
+	}
+	token := base64.StdEncoding.EncodeToString(file)
+	message := "for token=" + token[1:] + " and /" + token[:len(token)-1] + "."
+	start := time.Now()
+	got := hideServerToken(errors.New(message), types.StringValue(token))
+	if want := "for token=(sensitive) and /(sensitive)."; got != want {
+		t.Errorf("got %d characters: %.80q, want %q", len(got), got, want)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+}
+
+func TestHideServerToken_Short(t *testing.T) {
+	for token, want := range map[string]string{
+		"":           "Apple refused RkFLRQ== (FAKE)",
+		"RkFLRQ==":   "Apple refused (sensitive) ((sensitive))",
+		"not base64": "Apple refused RkFLRQ== (FAKE)",
+	} {
+		if got := hideServerToken(errors.New("Apple refused RkFLRQ== (FAKE)"), types.StringValue(token)); got != want {
+			t.Errorf("%q: got %q, want %q", token, got, want)
 		}
 	}
 }

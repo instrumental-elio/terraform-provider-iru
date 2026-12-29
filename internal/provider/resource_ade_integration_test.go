@@ -200,7 +200,6 @@ func TestADEIntegration_List(t *testing.T) {
 		t.Errorf("listed %q, want %q", names, want)
 	}
 	api.expectRequests(t, itemRequest{"GET", adeIntegrationsPath, ""})
-
 }
 
 func TestADEIntegration_ListFilter(t *testing.T) {
