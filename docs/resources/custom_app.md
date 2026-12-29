@@ -3,31 +3,99 @@
 page_title: "iru_custom_app Resource - iru"
 subcategory: ""
 description: |-
-  Manages an Iru Custom App library item. Set source to a local installer and the provider uploads it, re-uploading only when the file's SHA256 changes. Alternatively set file_key to reference a binary uploaded out of band; changing it rolls out that binary.
+  Manages an Iru Custom App, which installs a package, a disk image or an archive on Macs. iru_upload uploads the file.
+  This resource uses Iru API v2, which Iru labels Preview, so it may change.
+  The whole item is declared here. An attribute left out has its default, so removing one clears it in Iru, and a value set in the Iru console shows as a difference.
+  A state written for API v1, with attributes such as file_key, cannot be read. Remove the resource from the state with terraform state rm and import it again.
 ---
 
 # iru_custom_app (Resource)
 
-Manages an Iru Custom App library item. Set `source` to a local installer and the provider uploads it, re-uploading only when the file's SHA256 changes. Alternatively set `file_key` to reference a binary uploaded out of band; changing it rolls out that binary.
+Manages an Iru Custom App, which installs a package, a disk image or an archive on Macs. `iru_upload` uploads the file.
+
+This resource uses Iru API v2, which Iru labels Preview, so it may change.
+
+The whole item is declared here. An attribute left out has its default, so removing one clears it in Iru, and a value set in the Iru console shows as a difference.
+
+A state written for API v1, with attributes such as `file_key`, cannot be read. Remove the resource from the state with `terraform state rm` and import it again.
 
 ## Example Usage
 
 ```terraform
-# Upload a local installer. It is re-uploaded only when the file's SHA256 changes.
-resource "iru_custom_app" "swift_dialog" {
-  name                = "swiftDialog"
-  source              = "${path.module}/dialog-2.5.6.pkg"
-  install_type        = "package"
-  install_enforcement = "install_once"
-  active              = true
+# iru_upload sends the installer to Iru. A changed file is uploaded again, and the app is
+# updated in place with the new file.
+resource "iru_upload" "swift_dialog" {
+  file_type = "custom_app_installer"
+  source    = "${path.module}/dialog-2.5.6.pkg"
 }
 
-# Or reference a binary uploaded out of band by its file_key.
-resource "iru_custom_app" "legacy_tool" {
-  name                = "Legacy Tool"
-  file_key            = "tenants/.../library/custom_apps/legacy-tool_8a412a32.pkg"
-  install_type        = "package"
-  install_enforcement = "install_once"
+resource "iru_custom_app" "swift_dialog" {
+  name = "swiftDialog"
+
+  installer = {
+    mode    = "package"
+    file_id = iru_upload.swift_dialog.id
+  }
+
+  install_enforcement = {
+    mode = "install_once"
+  }
+}
+
+# An archive that is expanded to a folder, and installed again when the audit fails.
+resource "iru_upload" "tool" {
+  file_type = "custom_app_installer"
+  source    = "${path.module}/example-tool.zip"
+}
+
+resource "iru_custom_app" "tool" {
+  name               = "Example Tool"
+  postinstall_script = file("${path.module}/postinstall.sh")
+
+  installer = {
+    mode           = "zip"
+    file_id        = iru_upload.tool.id
+    unzip_location = "/usr/local/example-tool"
+  }
+
+  install_enforcement = {
+    mode         = "audit_and_enforce"
+    audit_script = file("${path.module}/audit.sh")
+  }
+}
+
+# An app that users install from Self Service.
+data "iru_self_service_categories" "utilities" {
+  name = "Utilities"
+}
+
+resource "iru_upload" "editor" {
+  file_type = "custom_app_installer"
+  source    = "${path.module}/example-editor.dmg"
+}
+
+resource "iru_upload" "editor_icon" {
+  file_type = "self_service_icon"
+  source    = "${path.module}/example-editor.png"
+}
+
+resource "iru_custom_app" "editor" {
+  name = "Example Editor"
+
+  installer = {
+    mode    = "disk_image"
+    file_id = iru_upload.editor.id
+  }
+
+  install_enforcement = {
+    mode = "self_service_only"
+  }
+
+  self_service = {
+    category_id       = one(data.iru_self_service_categories.utilities.results).id
+    short_description = "Edits text files."
+    icon_id           = iru_upload.editor_icon.id
+  }
 }
 ```
 
@@ -36,32 +104,97 @@ resource "iru_custom_app" "legacy_tool" {
 
 ### Required
 
-- `install_enforcement` (String) Enforcement mode. One of `install_once`, `continuously_enforce`, `no_enforcement`.
-- `install_type` (String) Installer type. One of `package`, `zip`, `image`.
-- `name` (String) Name of the custom app.
+- `install_enforcement` (Attributes) When the app is installed. (see [below for nested schema](#nestedatt--install_enforcement))
+- `installer` (Attributes) The file that installs the app. (see [below for nested schema](#nestedatt--installer))
+- `name` (String) Name of the item, 256 characters at most.
 
 ### Optional
 
-- `active` (Boolean) Whether the app is active.
-- `audit_script` (String) Audit script body.
-- `file_key` (String) Storage key of an installer uploaded out of band. Exactly one of `file_key` or `source` is required; with `source` this is set by the provider.
-- `postinstall_script` (String) Post-install script body.
-- `preinstall_script` (String) Pre-install script body.
-- `restart` (Boolean) Whether to restart after install.
-- `self_service_category_id` (String) Self Service category ID (from `iru_self_service_categories`).
-- `self_service_recommended` (Boolean) Whether the app is marked recommended in Self Service.
-- `show_in_self_service` (Boolean) Whether the app is offered in Self Service.
-- `source` (String) Local path to the installer (`.pkg`, `.zip` or `.dmg`) to upload.
-- `unzip_location` (String) Destination path for `zip` installs.
+- `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and the next plan then uploads it again.
+- `is_active` (Boolean) Whether the item is active. Defaults to `true`.
+- `liftoff` (Attributes) What Liftoff does with the item while it sets up a device. Without it, the item is installed or run during Liftoff and shown under its own name. (see [below for nested schema](#nestedatt--liftoff))
+- `postinstall_script` (String) Script that runs as root after the installation. Leading and trailing whitespace is ignored in comparisons.
+- `preinstall_script` (String) Script that runs as root before the installation. Leading and trailing whitespace is ignored in comparisons.
+- `restart_after_install` (Boolean) Whether the Mac restarts after the app is installed. Users see a countdown of 30 minutes. Defaults to `false`.
+- `self_service` (Attributes) How Self Service offers the item. Without it, the item is not in Self Service. (see [below for nested schema](#nestedatt--self_service))
 
 ### Read-Only
 
-- `file_size` (Number) Size in bytes of the current binary.
-- `file_updated` (String) Timestamp the binary was last updated.
-- `file_url` (String, Sensitive) Short-lived signed download URL for the current binary. Sensitive, so plans do not print it.
-- `id` (String) Unique identifier of the custom app.
-- `sha256` (String) SHA256 of the current binary, as reported by the API.
-- `source_sha256` (String) SHA256 of the file at `source`, computed at plan time. A change triggers a new upload.
+- `id` (String) Unique identifier of the library item.
+
+<a id="nestedatt--install_enforcement"></a>
+### Nested Schema for `install_enforcement`
+
+Required:
+
+- `mode` (String) `install_once` installs the app once on each Mac, `audit_and_enforce` runs `audit_script` on a schedule and installs the app again when it fails, and `self_service_only` installs the app only from Self Service and needs `self_service`.
+
+Optional:
+
+- `audit_script` (String) Script that checks the app, which runs as root. An exit code other than 0 installs the app again. Required with the mode `audit_and_enforce`, and refused with the others. Leading and trailing whitespace is ignored in comparisons.
+
+
+<a id="nestedatt--installer"></a>
+### Nested Schema for `installer`
+
+Required:
+
+- `file_id` (String) ID of an `iru_upload` with `file_type` `custom_app_installer`. A new ID updates the app in place.
+- `mode` (String) What the file is: `package` for a `.pkg` or `.mpkg`, `disk_image` for a `.dmg` whose apps are copied to `/Applications`, or `zip` for an archive that is expanded to `unzip_location`. A package or disk image can also be inside a `.zip`.
+
+Optional:
+
+- `unzip_location` (String) Absolute path on the Mac where the archive is expanded, 1024 characters at most. Existing files there may be overwritten. Required with the mode `zip`, and refused with the others.
+
+
+<a id="nestedatt--liftoff"></a>
+### Nested Schema for `liftoff`
+
+Required:
+
+- `mode` (String) `during_liftoff` installs or runs the item during Liftoff and shows it, `during_liftoff_hidden` does so without showing it, and `after_liftoff` waits until Liftoff ends.
+
+Optional:
+
+- `friendly_name` (String) Name shown in Liftoff instead of the name of the item, 255 characters at most. Only with the mode `during_liftoff`.
+
+
+<a id="nestedatt--self_service"></a>
+### Nested Schema for `self_service`
+
+Required:
+
+- `category_id` (String) ID of the category, from the `iru_self_service_categories` data source.
+
+Optional:
+
+- `action_button_label` (String) Label of the button, such as `Install` or `Run`, 12 characters at most.
+- `display_name` (String) Name shown instead of the name of the item, 30 characters at most.
+- `icon_id` (String) ID of an `iru_upload` with `file_type` `self_service_icon`, a PNG or JPEG. Without it, Self Service shows the icon of the item.
+- `information_link` (Attributes) Link to help or documentation on the page of the item. (see [below for nested schema](#nestedatt--self_service--information_link))
+- `is_recommended` (Boolean) Whether the item is highlighted as recommended. Defaults to `false`.
+- `long_description` (Attributes) Text on the page of the item. (see [below for nested schema](#nestedatt--self_service--long_description))
+- `short_description` (String) Text shown under the name, 170 characters at most.
+
+<a id="nestedatt--self_service--information_link"></a>
+### Nested Schema for `self_service.information_link`
+
+Required:
+
+- `label` (String) Text of the link, 32 characters at most.
+- `url` (String) Destination of the link. Iru refuses the scheme `javascript`.
+
+
+<a id="nestedatt--self_service--long_description"></a>
+### Nested Schema for `self_service.long_description`
+
+Required:
+
+- `text` (String) The text, 4000 characters at most.
+
+Optional:
+
+- `require_read` (Boolean) Whether users must read the text first. Defaults to `false`.
 
 ## Import
 

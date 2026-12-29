@@ -157,6 +157,20 @@ func (tf terraform) plan(prior, config tftypes.Value) (tftypes.Value, []*tfproto
 
 func (tf terraform) planProposed(prior, proposed, config tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
+	resp := tf.planChange(prior, proposed, config)
+	return tf.static(resp.PlannedState), resp.Diagnostics
+}
+
+// replaces reports whether the change replaces the resource.
+func (tf terraform) replaces(prior, proposed, config tftypes.Value) bool {
+	tf.t.Helper()
+	resp := tf.planChange(prior, proposed, config)
+	expectNoDiagnostics(tf.t, resp.Diagnostics)
+	return len(resp.RequiresReplace) > 0
+}
+
+func (tf terraform) planChange(prior, proposed, config tftypes.Value) *tfprotov6.PlanResourceChangeResponse {
+	tf.t.Helper()
 	resp, err := tf.server.PlanResourceChange(context.Background(), &tfprotov6.PlanResourceChangeRequest{
 		TypeName: tf.typeName, PriorState: dynamic(tf.t, prior),
 		ProposedNewState: dynamic(tf.t, proposed), Config: dynamic(tf.t, config),
@@ -164,7 +178,7 @@ func (tf terraform) planProposed(prior, proposed, config tftypes.Value) (tftypes
 	if err != nil {
 		tf.t.Fatal(err)
 	}
-	return tf.static(resp.PlannedState), resp.Diagnostics
+	return resp
 }
 
 func (tf terraform) apply(prior, planned tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {

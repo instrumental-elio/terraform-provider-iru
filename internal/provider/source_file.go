@@ -16,9 +16,8 @@ import (
 // source_sha256 and upload only when it changes.
 
 // needsUpload reports whether a file with hash sum differs from what Iru already
-// holds. After an import, or when switching from file_key to source, the prior
-// source hash is null, so the API's sha256 is compared too: adopting an item whose
-// binary already matches does not re-upload it.
+// holds. After an import the prior source hash is null, so the API's sha256 is compared
+// too: adopting an item whose binary already matches does not re-upload it.
 func needsUpload(priorSourceSHA256, apiSHA256 types.String, sum string) bool {
 	return sum != priorSourceSHA256.ValueString() && sum != apiSHA256.ValueString()
 }

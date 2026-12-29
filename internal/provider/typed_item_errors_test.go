@@ -84,19 +84,57 @@ func TestCustomScript_ErrorHidesScripts(t *testing.T) {
 	}
 }
 
-// Such a detail may quote a part of the script, which cannot be found and removed.
+// expectDetailHidden wants no operation to show the detail of an error at pointer. The
+// detail may quote a part of a script, which cannot be found and removed.
+func (r typedResource) expectDetailHidden(t *testing.T, pointer string, state, config attrs) {
+	t.Helper()
+	tf := r.terraform(t, refuseAll(`{"errors":[{"title":"part","detail":"part of it","pointer":"`+
+		pointer+`"},{"detail":"too long","pointer":"/name"}]}`))
+	for operation, diags := range tf.operations(state, config.with(attrs{"name": "New"})) {
+		t.Run(pointer+" "+operation, func(t *testing.T) {
+			expectDiagnostic(t, diags, isError, "status=400: details hidden ("+pointer+"); too long (/name)")
+			expectNoSecret(t, tf.value(nil), diags, "part")
+		})
+	}
+}
+
 func TestCustomScript_ErrorAtScriptHidesDetail(t *testing.T) {
 	for _, field := range []string{"audit_script", "remediation_script"} {
-		pointer := "/configuration/" + field
-		tf := customScriptType.terraform(t, refuseAll(`{"errors":[{"title":"part","detail":"part of it","pointer":"`+
-			pointer+`"},{"detail":"too long","pointer":"/name"}]}`))
-		for operation, diags := range tf.operations(smallState, smallScript.with(attrs{"name": "New"})) {
-			t.Run(field+" "+operation, func(t *testing.T) {
-				expectDiagnostic(t, diags, isError, "status=400: details hidden ("+
-					pointer+"); too long (/name)")
-				expectNoSecret(t, tf.value(nil), diags, "part")
-			})
-		}
+		customScriptType.expectDetailHidden(t, "/configuration/"+field, smallState, smallScript)
+	}
+}
+
+func TestCustomApp_BodiesNameEveryScript(t *testing.T) {
+	expectScriptsInBodies(t, NewCustomAppResource(), new(customAppModel).bodies())
+}
+
+func TestCustomApp_ErrorAtScriptHidesDetail(t *testing.T) {
+	for _, field := range []string{"preinstall_script", "postinstall_script", "install_enforcement/audit_script"} {
+		customAppType.expectDetailHidden(t, "/configuration/"+field, smallAppState, smallApp)
+	}
+}
+
+// Each script is hidden wherever Iru quotes it, those in state too.
+func TestCustomApp_ErrorHidesScripts(t *testing.T) {
+	stored := attrs{
+		"install_enforcement": attrs{"mode": "audit_and_enforce", "audit_script": "old audit\n"},
+		"preinstall_script":   "old pre\n", "postinstall_script": "old post\n",
+	}
+	planned := attrs{
+		"install_enforcement": attrs{"mode": "audit_and_enforce", "audit_script": "new audit\n"},
+		"preinstall_script":   "new pre\n", "postinstall_script": "new post\n",
+	}
+	planOnly, stateOnly := []string{"new audit", "new pre", "new post"}, []string{"old audit", "old pre", "old post"}
+	hidden := map[string][]string{
+		"create": planOnly, "update": append(planOnly, stateOnly...), "read": stateOnly, "delete": stateOnly,
+	}
+	tf := customAppType.terraform(t, refuseAll(`{"errors":[{"detail":"old audit, old pre, old post, `+
+		`new audit, new pre, new post","pointer":"/configuration"}]}`))
+	for operation, diags := range tf.operations(smallAppState.with(stored), smallApp.with(planned)) {
+		t.Run(operation, func(t *testing.T) {
+			expectDiagnostic(t, diags, isError, redacted)
+			expectNoSecret(t, tf.value(nil), diags, hidden[operation]...)
+		})
 	}
 }
 
@@ -141,14 +179,7 @@ func TestCustomProfile_ErrorHidesContent(t *testing.T) {
 }
 
 func TestCustomProfile_ErrorAtContentHidesDetail(t *testing.T) {
-	tf := customProfileType.terraform(t, refuseAll(
-		`{"errors":[{"detail":"no payload in '<plist>'","pointer":"/configuration/mobileconfig"}]}`))
-	for operation, diags := range tf.operations(textProfileState, textProfile.with(attrs{"name": "New"})) {
-		t.Run(operation, func(t *testing.T) {
-			expectDiagnostic(t, diags, isError, "status=400: details hidden (/configuration/mobileconfig)")
-			expectNoSecret(t, tf.value(nil), diags, "plist")
-		})
-	}
+	customProfileType.expectDetailHidden(t, "/configuration/mobileconfig", textProfileState, textProfile)
 }
 
 func TestCustomScript_ErrorKeepsState(t *testing.T) {

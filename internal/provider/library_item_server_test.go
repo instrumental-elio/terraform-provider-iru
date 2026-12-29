@@ -175,15 +175,7 @@ func propose(prior, config attrs) tftypes.Value {
 // replaces reports whether a change from prior to config replaces the item.
 func (tf itemTerraform) replaces(prior, config attrs) bool {
 	tf.t.Helper()
-	resp, err := tf.server.PlanResourceChange(context.Background(), &tfprotov6.PlanResourceChangeRequest{
-		TypeName: tf.typeName, PriorState: dynamic(tf.t, prior.value()),
-		ProposedNewState: dynamic(tf.t, propose(prior, config)), Config: dynamic(tf.t, config.value()),
-	})
-	if err != nil {
-		tf.t.Fatal(err)
-	}
-	expectNoDiagnostics(tf.t, resp.Diagnostics)
-	return len(resp.RequiresReplace) > 0
+	return tf.terraform.replaces(prior.value(), propose(prior, config), config.value())
 }
 
 func (a attrs) stateValue() tftypes.Value {

@@ -54,37 +54,3 @@ func TestIsLibraryItemAssigned(t *testing.T) {
 		t.Errorf("want assigned=false, got %v err=%v", no, err)
 	}
 }
-
-// The custom-app create/update body must be urlencoded with the expected fields.
-func TestCustomAppFormEncoding(t *testing.T) {
-	var gotCT, gotBody string
-	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotCT = r.Header.Get("Content-Type")
-		b, _ := io.ReadAll(r.Body)
-		gotBody = string(b)
-		_, _ = w.Write([]byte(`{"id":"a1","name":"App"}`))
-	}))
-	_, err := c.CreateCustomApp(context.Background(), CustomApp{
-		Name: "App", FileKey: "k", InstallType: "zip", InstallEnforcement: "install_once",
-	})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if gotCT != "application/x-www-form-urlencoded" {
-		t.Errorf("content-type = %s", gotCT)
-	}
-	for _, want := range []string{"name=App", "file_key=k", "install_type=zip", "install_enforcement=install_once"} {
-		if !contains(gotBody, want) {
-			t.Errorf("body %q missing %q", gotBody, want)
-		}
-	}
-}
-
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}

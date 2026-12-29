@@ -55,19 +55,7 @@ func TestCustomScript_Lifecycle(t *testing.T) {
 			`,"configuration":` + fullConfiguration + `}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tf := customScriptType.terraform(t, tc.api)
-			expectNoDiagnostics(t, tf.validate(tc.config))
-			created, diags := tf.apply(nil, tc.config)
-			expectNoDiagnostics(t, diags)
-			expectValue(t, created, tf.value(tc.state))
-			tc.api.expectRequests(t, postItem(tc.create))
-			tf.expectSettled(tc.state, tc.config)
-
-			imported, diags := tf.importItem()
-			expectNoDiagnostics(t, diags)
-			expectValue(t, imported, tf.value(tc.state))
-
-			tc.api.expectRequests(t, getItem(), getItem())
+			customScriptType.expectLifecycle(t, tc.api, tc.config, tc.state, tc.create)
 		})
 	}
 }
@@ -234,6 +222,7 @@ func TestTypedItems_OldStateFails(t *testing.T) {
 	for resource, state := range map[typedResource]string{
 		customScriptType:  `{"id":"i1","name":"Lock","script":"echo hi","active":true}`,
 		customProfileType: `{"id":"i1","name":"Lock","profile_file":"<plist/>","active":true}`,
+		customAppType:     `{"id":"i1","name":"Lock","file_key":"k","install_type":"zip","active":true}`,
 	} {
 		tf := resource.terraform(t, &itemServer{})
 		resp, err := tf.server.UpgradeResourceState(context.Background(), &tfprotov6.UpgradeResourceStateRequest{

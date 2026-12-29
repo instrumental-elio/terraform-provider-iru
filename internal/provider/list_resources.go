@@ -46,27 +46,7 @@ func NewCustomProfileListResource() list.ListResource {
 }
 
 func NewCustomAppListResource() list.ListResource {
-	return &iruListResource{
-		typeName: "custom_app", filterAttr: "name", filterDesc: nameFilterDesc("custom apps"),
-		entries: func(ctx context.Context, c *client.Client, filter string) ([]listEntry, error) {
-			items, err := c.ListCustomApps(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return byID(items, filter,
-				func(a client.CustomApp) string { return a.Name },
-				func(a client.CustomApp) string { return a.ID },
-				func(ctx context.Context, id string) (any, error) {
-					out, err := c.GetCustomApp(ctx, id)
-					if err != nil {
-						return nil, err
-					}
-					var m customAppModel
-					applyAppResponse(&m, out, customAppModel{})
-					return &m, nil
-				}), nil
-		},
-	}
+	return newTypedItemListResource[customAppModel]()
 }
 
 func NewInHouseAppListResource() list.ListResource {

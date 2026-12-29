@@ -103,7 +103,7 @@ func (c *Client) doJSONOnce(ctx context.Context, method, path string, body, out 
 }
 
 // DoRaw performs a request with a caller-provided content type and raw body bytes.
-// Used for urlencoded requests (custom-apps, blueprints).
+// Used for urlencoded requests (blueprints).
 func (c *Client) DoRaw(ctx context.Context, method, path, contentType string, body []byte, out interface{}) error {
 	_, err := c.do(ctx, method, path, contentType, body, out)
 	return err

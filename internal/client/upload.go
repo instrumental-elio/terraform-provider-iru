@@ -13,8 +13,8 @@ import (
 	"slices"
 )
 
-// UploadTarget is the presigned S3 POST returned by the custom-app and ipa-app
-// upload endpoints.
+// UploadTarget is the presigned S3 POST returned by the ipa-app upload
+// endpoint.
 type UploadTarget struct {
 	PostURL  string            `json:"post_url"`
 	PostData map[string]string `json:"post_data"`

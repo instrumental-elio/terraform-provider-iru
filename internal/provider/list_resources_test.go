@@ -21,6 +21,7 @@ func fakeTenant(t *testing.T) *client.Client {
 	t.Helper()
 	helloScript := scriptJSON(smallConfiguration, `,"id":"s1","name":"Hello"`)
 	wifiProfile := profileJSON("<plist/>", `["mac"]`, `,"id":"p1","name":"Wifi"`)
+	toolApp := appJSON(fullAppConfiguration, `,"id":"a1","name":"Tool"`)
 	pages := map[string]string{
 		"/api/v1/devices":                           `[{"device_id":"d1","device_name":"Mac","serial_number":"C02","user":"","tags":["eng"]}]`,
 		"/api/v1/blueprint-routing/":                `{"enrollment_code":{"code":"123456","is_active":true}}`,
@@ -30,8 +31,8 @@ func fakeTenant(t *testing.T) *client.Client {
 		"/api/v2/library-items/s1":                  `{"data":` + helloScript + `}`,
 		"/api/v2/library-items?type=custom_profile": `{"data":[` + wifiProfile + `]}`,
 		"/api/v2/library-items/p1":                  `{"data":` + wifiProfile + `}`,
-		"/api/v1/library/custom-apps":               `{"count":1,"results":[{"id":"a1","name":"Tool"}]}`,
-		"/api/v1/library/custom-apps/a1":            `{"id":"a1","name":"Tool","file_key":"k1","install_type":"zip","install_enforcement":"install_once","active":true}`,
+		"/api/v2/library-items?type=custom_app":     `{"data":[` + toolApp + `]}`,
+		"/api/v2/library-items/a1":                  `{"data":` + toolApp + `}`,
 		"/api/v1/library/ipa-apps":                  `{"count":1,"results":[{"id":"i1","name":"Field"}]}`,
 		"/api/v1/library/ipa-apps/i1":               `{"id":"i1","name":"Field","file_key":"k2","active":true,"runs_on_iphone":true}`,
 		"/api/v1/blueprints":                        `{"count":2,"results":[{"id":"b1","name":"Core","type":"map"},{"id":"b2","name":"Lab","type":"map"}]}`,
@@ -192,6 +193,15 @@ func TestListResources_ProfileCarriesContent(t *testing.T) {
 	r.Resource.GetAttribute(context.Background(), path.Root("mobileconfig"), &content)
 	if content.ValueString() != "<plist/>" {
 		t.Errorf("mobileconfig = %q, want <plist/>", content.ValueString())
+	}
+}
+
+func TestListResources_AppCarriesInstaller(t *testing.T) {
+	r := runList(t, NewCustomAppListResource, nil)[0]
+	var fileID types.String
+	r.Resource.GetAttribute(context.Background(), path.Root("installer").AtName("file_id"), &fileID)
+	if fileID.ValueString() != "f1" {
+		t.Errorf("file_id = %q, want f1", fileID.ValueString())
 	}
 }
 

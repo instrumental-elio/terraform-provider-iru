@@ -53,15 +53,25 @@ func (tf typedTerraform) validate(config attrs) []*tfprotov6.Diagnostic {
 // not configured. A nil prior creates.
 func (tf typedTerraform) plan(prior, config attrs) tftypes.Value {
 	tf.t.Helper()
+	planned, diags := tf.planProposed(tf.value(prior), tf.propose(prior, config), tf.value(config))
+	expectNoDiagnostics(tf.t, diags)
+	return planned
+}
+
+func (tf typedTerraform) propose(prior, config attrs) tftypes.Value {
 	proposed := config.with(nil)
 	for _, name := range tf.computed {
 		if proposed[name] == nil {
 			proposed[name] = prior[name]
 		}
 	}
-	planned, diags := tf.planProposed(tf.value(prior), tf.value(proposed), tf.value(config))
-	expectNoDiagnostics(tf.t, diags)
-	return planned
+	return tf.value(proposed)
+}
+
+// replaces reports whether a change from prior to config replaces the item.
+func (tf typedTerraform) replaces(prior, config attrs) bool {
+	tf.t.Helper()
+	return tf.terraform.replaces(tf.value(prior), tf.propose(prior, config), tf.value(config))
 }
 
 // apply plans config and applies the plan.
@@ -83,4 +93,22 @@ func (tf typedTerraform) expectSettled(state, config attrs) {
 	tf.t.Helper()
 	expectValue(tf.t, tf.read(state), tf.value(state))
 	expectValue(tf.t, tf.plan(state, config), tf.value(state))
+}
+
+// expectLifecycle creates an item of config with the request body create, refreshes and
+// imports it, and wants no difference after each. api holds the same item.
+func (r typedResource) expectLifecycle(t *testing.T, api *itemServer, config, state attrs, create string) {
+	t.Helper()
+	tf := r.terraform(t, api)
+	expectNoDiagnostics(t, tf.validate(config))
+	created, diags := tf.apply(nil, config)
+	expectNoDiagnostics(t, diags)
+	expectValue(t, created, tf.value(state))
+	api.expectRequests(t, postItem(create))
+	tf.expectSettled(state, config)
+
+	imported, diags := tf.importItem()
+	expectNoDiagnostics(t, diags)
+	expectValue(t, imported, tf.value(state))
+	api.expectRequests(t, getItem(), getItem())
 }
