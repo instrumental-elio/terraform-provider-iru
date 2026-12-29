@@ -223,19 +223,25 @@ func (r *customScriptResource) IdentitySchema(ctx context.Context, req resource.
 }
 
 // modelToCustomScript builds the API request from the plan, sending only the fields
-// the caller set so server defaults aren't clobbered.
-func modelToCustomScript(m customScriptModel) client.CustomScript {
-	return client.CustomScript{
-		Name:                   m.Name.ValueString(),
-		ExecutionFrequency:     m.ExecutionFrequency.ValueString(),
-		Script:                 m.Script.ValueString(),
-		RemediationScript:      m.RemediationScript.ValueString(),
-		ShowInSelfService:      m.ShowInSelfService.ValueBool(),
-		SelfServiceCategoryID:  m.SelfServiceCategoryID.ValueString(),
-		SelfServiceRecommended: m.SelfServiceRecommended.ValueBool(),
-		Active:                 m.Active.ValueBool(),
-		Restart:                m.Restart.ValueBool(),
+// that have a value so server defaults aren't clobbered.
+func modelToCustomScript(m customScriptModel) client.CustomScriptInput {
+	in := client.CustomScriptInput{
+		Name:               m.Name.ValueString(),
+		ExecutionFrequency: m.ExecutionFrequency.ValueString(),
+		Script:             m.Script.ValueString(),
+		RemediationScript:  configuredString(m.RemediationScript),
+		ShowInSelfService:  configuredBool(m.ShowInSelfService),
+		Active:             configuredBool(m.Active),
+		Restart:            configuredBool(m.Restart),
 	}
+	if m.SelfServiceCategoryID.ValueString() != "" {
+		in.SelfServiceCategoryID = configuredString(m.SelfServiceCategoryID)
+	}
+	// The API rejects self_service_recommended, even false, unless Self Service is on.
+	if m.ShowInSelfService.ValueBool() {
+		in.SelfServiceRecommended = configuredBool(m.SelfServiceRecommended)
+	}
+	return in
 }
 
 // applyCustomScriptResponse maps the server response into dst, while carrying forward
@@ -252,7 +258,8 @@ func applyCustomScriptResponse(dst *customScriptModel, out *client.CustomScript,
 
 	// remediation_script is Optional+Computed: adopt the server value (the API returns
 	// "" when unset, never null), so an unconfigured field settles on "" and is stable.
-	dst.RemediationScript = types.StringValue(out.RemediationScript)
+	// Trailing whitespace is preserved for the same reason as in script below.
+	dst.RemediationScript = preserveScript(prior.RemediationScript, out.RemediationScript)
 
 	// script: preserve the configured body unless the server's differs by more than
 	// trailing whitespace (which the API strips).

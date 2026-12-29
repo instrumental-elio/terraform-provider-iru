@@ -11,16 +11,23 @@ import (
 const customProfilesPath = "/api/v1/library/custom-profiles"
 
 // CustomProfileInput carries the fields for create/update. ProfileXML is the raw
-// .mobileconfig content, uploaded as the multipart `file` field.
+// .mobileconfig content, uploaded as the multipart `file` field. A nil flag is
+// omitted, so the server keeps its value.
 type CustomProfileInput struct {
 	Name         string
 	ProfileXML   string
-	Active       bool
-	RunsOnMac    bool
-	RunsOnIPhone bool
-	RunsOnIPad   bool
-	RunsOnTV     bool
+	Active       *bool
+	RunsOnMac    *bool
+	RunsOnIPhone *bool
+	RunsOnIPad   *bool
+	RunsOnTV     *bool
 	IncludeFile  bool // when false (update without a file change), omit the file part
+}
+
+func writeFlag(w *multipart.Writer, name string, value *bool) {
+	if value != nil {
+		_ = w.WriteField(name, strconv.FormatBool(*value))
+	}
 }
 
 func buildProfileMultipart(in CustomProfileInput) (string, []byte, error) {
@@ -28,11 +35,11 @@ func buildProfileMultipart(in CustomProfileInput) (string, []byte, error) {
 	w := multipart.NewWriter(&buf)
 
 	_ = w.WriteField("name", in.Name)
-	_ = w.WriteField("active", strconv.FormatBool(in.Active))
-	_ = w.WriteField("runs_on_mac", strconv.FormatBool(in.RunsOnMac))
-	_ = w.WriteField("runs_on_iphone", strconv.FormatBool(in.RunsOnIPhone))
-	_ = w.WriteField("runs_on_ipad", strconv.FormatBool(in.RunsOnIPad))
-	_ = w.WriteField("runs_on_tv", strconv.FormatBool(in.RunsOnTV))
+	writeFlag(w, "active", in.Active)
+	writeFlag(w, "runs_on_mac", in.RunsOnMac)
+	writeFlag(w, "runs_on_iphone", in.RunsOnIPhone)
+	writeFlag(w, "runs_on_ipad", in.RunsOnIPad)
+	writeFlag(w, "runs_on_tv", in.RunsOnTV)
 
 	if in.IncludeFile {
 		fw, err := w.CreateFormFile("file", in.Name+".mobileconfig")

@@ -161,7 +161,7 @@ func (r *blueprintRoutingResource) IdentitySchema(ctx context.Context, req resou
 func blueprintRoutingFrom(b *client.BlueprintRouting) (blueprintRoutingModel, diag.Diagnostics) {
 	code, diags := types.ObjectValue(enrollmentCodeAttrTypes, map[string]attr.Value{
 		"code":      types.StringValue(b.EnrollmentCode.Code),
-		"is_active": types.BoolValue(b.EnrollmentCode.IsActive),
+		"is_active": boolOrFalse(b.EnrollmentCode.IsActive),
 	})
 	return blueprintRoutingModel{ID: types.StringValue(blueprintRoutingID), EnrollmentCode: code}, diags
 }

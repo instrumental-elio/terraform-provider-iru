@@ -280,7 +280,7 @@ func blueprintFromModel(ctx context.Context, m blueprintModel) (client.Blueprint
 		diags = append(diags, d...)
 		b.EnrollmentCode = &client.EnrollmentCode{
 			Code:     ec.Code.ValueString(),
-			IsActive: ec.IsActive.ValueBool(),
+			IsActive: configuredBool(ec.IsActive),
 		}
 	}
 	return b, diags
@@ -301,7 +301,7 @@ func applyBlueprint(dst *blueprintModel, out *client.Blueprint) diag.Diagnostics
 	if out.EnrollmentCode != nil {
 		obj, d := types.ObjectValue(enrollmentCodeAttrTypes, map[string]attr.Value{
 			"code":      types.StringValue(out.EnrollmentCode.Code),
-			"is_active": types.BoolValue(out.EnrollmentCode.IsActive),
+			"is_active": boolOrFalse(out.EnrollmentCode.IsActive),
 		})
 		diags = append(diags, d...)
 		ecObj = obj

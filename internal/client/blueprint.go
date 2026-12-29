@@ -20,10 +20,11 @@ type Blueprint struct {
 	EnrollmentCode *EnrollmentCode `json:"enrollment_code,omitempty"`
 }
 
-// EnrollmentCode is the nested enrollment_code object.
+// EnrollmentCode is the nested enrollment_code object. On write, a nil IsActive is
+// omitted so the server keeps its value.
 type EnrollmentCode struct {
 	Code     string `json:"code,omitempty"`
-	IsActive bool   `json:"is_active"`
+	IsActive *bool  `json:"is_active,omitempty"`
 }
 
 // BlueprintCreate carries fields for creating a blueprint. Maps require a source
@@ -48,7 +49,9 @@ func blueprintForm(b Blueprint, sourceType, sourceID string) []byte {
 		v.Set("type", b.Type)
 	}
 	if b.EnrollmentCode != nil {
-		v.Set("enrollment_code.is_active", strconv.FormatBool(b.EnrollmentCode.IsActive))
+		if b.EnrollmentCode.IsActive != nil {
+			v.Set("enrollment_code.is_active", strconv.FormatBool(*b.EnrollmentCode.IsActive))
+		}
 		if b.EnrollmentCode.Code != "" {
 			v.Set("enrollment_code.code", b.EnrollmentCode.Code)
 		}
