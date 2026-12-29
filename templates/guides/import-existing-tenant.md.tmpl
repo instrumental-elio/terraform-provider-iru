@@ -579,10 +579,10 @@ resource "iru_custom_script" "tool" {
 
 ## Moving from API v1 names
 
-Up to version 0.3.2, `iru_custom_script`, `iru_custom_profile` and
-`iru_custom_app` used Iru API v1. They now use API v2, a **Preview** that Iru
-may change, and its names. Neither the configuration nor the state of the old
-names works.
+Up to version 0.3.2 of `dmcphearson/iru`, `iru_custom_script`,
+`iru_custom_profile` and `iru_custom_app` used Iru API v1. They now use API v2,
+a **Preview** that Iru may change, and its names. Neither the configuration nor
+the state of the old names works.
 
 ### Scripts and apps
 
@@ -689,7 +689,7 @@ resources stay in the state until the new configuration is ready.
    terraform {
      required_providers {
        iru = {
-         source  = "dmcphearson/iru"
+         source  = "instrumental-elio/iru"
          version = "~> 1.0"
        }
      }
@@ -731,7 +731,8 @@ resources stay in the state until the new configuration is ready.
 
 3. Change your own configuration:
 
-   - Set the provider version to `~> 1.0`.
+   - Set the provider source to `instrumental-elio/iru` and the version to
+     `~> 1.0` in every `required_providers`, modules included.
    - Rename the attributes with the tables above, or replace each resource with
      the generated one. For an app, keep the generated `installer.file_id` for
      now, unless you want to upload the installer again.
@@ -758,6 +759,14 @@ resources stay in the state until the new configuration is ready.
    tr '\n' '\0' | xargs -0 -n1 terraform state rm
    ```
 
+   The other resources, such as blueprints and tags, stay in the state. Give them
+   the new provider, which also edits only the state:
+
+   ```shell
+   terraform state replace-provider dmcphearson/iru instrumental-elio/iru
+   terraform init
+   ```
+
 5. Run `terraform plan`. It should show imports, and updates only for differences
    that you expect, such as whitespace around a script.
 
@@ -777,7 +786,7 @@ steps differ:
 - **Step 1:** list every type that the old provider manages, not only scripts,
   profiles and apps.
 
-- **Step 3:** also set the provider source to `dmcphearson/iru` in every
+- **Step 3:** also set the provider source to `instrumental-elio/iru` in every
   `required_providers`, modules included.
 
 - **Step 4:** remove everything of the old provider. First check the output of

@@ -6,12 +6,12 @@
 # The zip contains the darwin_arm64 + darwin_amd64 provider binaries laid out in
 # Terraform's "unpacked" mirror structure:
 #
-#   registry.terraform.io/dmcphearson/iru/<version>/darwin_arm64/terraform-provider-iru_v<version>
-#   registry.terraform.io/dmcphearson/iru/<version>/darwin_amd64/terraform-provider-iru_v<version>
+#   registry.terraform.io/instrumental-elio/iru/<version>/darwin_arm64/terraform-provider-iru_v<version>
+#   registry.terraform.io/instrumental-elio/iru/<version>/darwin_amd64/terraform-provider-iru_v<version>
 #
 # The Iru custom app unzips this into the machine-wide mirror
 # /Library/Application Support/io.terraform/plugins, after which any user's
-# `terraform init` resolves dmcphearson/iru locally (no registry, no dev_overrides).
+# `terraform init` resolves instrumental-elio/iru locally (no registry, no dev_overrides).
 #
 # Usage: scripts/build-mirror-zip.sh [version]   (version defaults to 0.1.0)
 
@@ -19,7 +19,7 @@ set -euo pipefail
 
 VERSION="${1:-0.1.0}"
 HOSTNAME="registry.terraform.io"
-NAMESPACE="dmcphearson"
+NAMESPACE="instrumental-elio"
 TYPE="iru"
 BINARY="terraform-provider-${TYPE}_v${VERSION}"
 

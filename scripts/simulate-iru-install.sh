@@ -20,7 +20,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPTS="${IRU_APP_SCRIPTS:-${REPO}/examples/mirror-install}"
 ZIP="${REPO}/dist/iru-provider-0.1.0-mirror.zip"
 MIRROR="/Library/Application Support/io.terraform/plugins"
-TREE="${MIRROR}/registry.terraform.io/dmcphearson"
+TREE="${MIRROR}/registry.terraform.io/instrumental-elio"
 
 hr() { echo "----------------------------------------------------------------"; }
 

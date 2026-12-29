@@ -1,7 +1,7 @@
 terraform {
   required_providers {
     iru = {
-      source = "dmcphearson/iru"
+      source = "instrumental-elio/iru"
     }
   }
 }

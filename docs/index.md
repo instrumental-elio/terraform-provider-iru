@@ -18,7 +18,7 @@ Manage Iru (Kandji) endpoint management resources as code. Authenticates to a si
 terraform {
   required_providers {
     iru = {
-      source = "dmcphearson/iru"
+      source = "instrumental-elio/iru"
     }
   }
 }

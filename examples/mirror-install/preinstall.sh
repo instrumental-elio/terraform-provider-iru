@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Preinstall for the "Terraform Provider: dmcphearson/iru" Iru custom app.
+# Preinstall for the "Terraform Provider: instrumental-elio/iru" Iru custom app.
 #
 # Ensures Terraform is available before the provider binary is dropped into the
 # machine-wide filesystem mirror. Users typically self-install Terraform; if it is

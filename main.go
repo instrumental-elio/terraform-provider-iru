@@ -18,7 +18,7 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/dmcphearson/iru",
+		Address: "registry.terraform.io/instrumental-elio/iru",
 		Debug:   debug,
 	}
 

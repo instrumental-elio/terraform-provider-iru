@@ -1,11 +1,11 @@
 #!/bin/bash
 #
-# Postinstall for the "Terraform Provider: dmcphearson/iru" Iru custom app.
+# Postinstall for the "Terraform Provider: instrumental-elio/iru" Iru custom app.
 #
 # The app has already unzipped the provider binaries into the machine-wide
 # Terraform filesystem mirror:
 #
-#   /Library/Application Support/io.terraform/plugins/registry.terraform.io/dmcphearson/iru/<ver>/darwin_<arch>/terraform-provider-iru_v<ver>
+#   /Library/Application Support/io.terraform/plugins/registry.terraform.io/instrumental-elio/iru/<ver>/darwin_<arch>/terraform-provider-iru_v<ver>
 #
 # This script makes those binaries usable by every user's Terraform:
 #   1. Strip the Gatekeeper quarantine xattr so the provider can be exec'd.
@@ -16,7 +16,7 @@
 
 set -euo pipefail
 
-MIRROR_ROOT="/Library/Application Support/io.terraform/plugins/registry.terraform.io/dmcphearson"
+MIRROR_ROOT="/Library/Application Support/io.terraform/plugins/registry.terraform.io/instrumental-elio"
 
 log() { echo "[iru-provider postinstall] $*"; }
 fail() { echo "[iru-provider postinstall] ERROR: $*" >&2; exit 1; }

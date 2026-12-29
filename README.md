@@ -11,8 +11,11 @@ tags, device assignments and Automated Device Enrollment (ADE), as code, plus
 lookups of devices and users.
 
 Published to the Terraform Registry as
-[`dmcphearson/iru`](https://registry.terraform.io/providers/dmcphearson/iru),
-with full documentation there.
+[`instrumental-elio/iru`](https://registry.terraform.io/providers/instrumental-elio/iru),
+with full documentation there. This is a fork of
+[`dmcphearson/terraform-provider-iru`](https://github.com/dmcphearson/terraform-provider-iru)
+that works with Iru API v2; see
+[how to move from `dmcphearson/iru`](./docs/guides/import-existing-tenant.md#move-the-state).
 
 - **Existing tenants can be adopted.** Resources import by ID or identity, and
   `terraform query` can list a tenant and generate the config and import blocks.
@@ -38,7 +41,7 @@ OpenTofu is not verified yet.
 terraform {
   required_providers {
     iru = {
-      source  = "dmcphearson/iru"
+      source  = "instrumental-elio/iru"
       version = "~> 1.0" # the first release with the resources shown here
     }
   }
@@ -148,44 +151,44 @@ Iru API tokens are scoped per endpoint, and a missing permission shows up as a
 403. The registry lists the
 [permissions that each resource and data source needs][permissions].
 
-[permissions]: https://registry.terraform.io/providers/dmcphearson/iru/latest/docs#api-token-permissions
+[permissions]: https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs#api-token-permissions
 
 ## Resources and data sources
 
 | Name | Kind | Manages |
 |------|------|---------|
-| [`iru_blueprint`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint) | resource | Blueprints (new ones are `map`; existing classic blueprints can be imported) |
-| [`iru_blueprint_assignment`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint_assignment) | resource | Assign a library item to a blueprint |
-| [`iru_blueprint_assignment_map`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint_assignment_map) | resource | The complete assignment map of a blueprint, with its conditional rules (Iru API v2, Preview; destroy leaves the assignments as is) |
-| [`iru_custom_app`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/custom_app) | resource | Custom apps, with their Self Service page, Liftoff and icon; `iru_upload` uploads the installer (Iru API v2, Preview) |
-| [`iru_in_house_app`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/in_house_app) | resource | In-house `.ipa` apps for iPhone, iPad and Apple TV; uploads from `source` |
-| [`iru_custom_profile`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/custom_profile) | resource | Custom configuration profiles from a `.mobileconfig` (Iru API v2, Preview) |
-| [`iru_custom_script`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/custom_script) | resource | Custom scripts, with optional remediation, their Self Service page, Liftoff and icon (Iru API v2, Preview) |
-| [`iru_blueprint_routing`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/blueprint_routing) | resource | The tenant's Blueprint Routing enrollment code (import only; destroy leaves the setting as is) |
-| [`iru_device`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/device) | resource | Asset tag, user, blueprint and tags of an enrolled device (import only; destroy never touches the device) |
-| [`iru_device_note`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/device_note) | resource | A note on a device; changes only the note, never the device |
-| [`iru_tag`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/tag) | resource | Tags (Iru API v2, Preview) |
-| [`iru_upload`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/upload) | resource | Uploads an installer, icon or image for other resources to use (Iru API v2, Preview) |
-| [`iru_library_item`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/library_item) | resource | Any other library item, such as an Auto App, FileVault or Passport, with its secrets kept out of state (Iru API v2, Preview; destroy deletes the item) |
-| [`iru_self_service_category`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category) | resource | Custom Self Service categories; the API cannot set their icon (Iru API v2, Preview) |
-| [`iru_self_service_category_order`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category_order) | resource | The display order of the custom Self Service categories (Iru API v2, Preview; import only, destroy leaves the order as is) |
-| [`iru_self_service_branding`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_branding) | resource | The header texts and logos of Self Service (Iru API v2, Preview; import only, destroy leaves the branding as is) |
-| [`iru_ade_integration`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/ade_integration) | resource | The connection to an MDM server of Apple Business Manager for ADE, with its server token kept out of state (Iru API v2, Preview; destroy disconnects it) |
-| [`iru_ade_device`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/ade_device) | resource | Blueprint, user, asset tag and tags of a device that has not enrolled yet (Iru API v2, Preview; import only, destroy never touches the device) |
-| [`iru_ade_devices`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/ade_devices) | data source | List the devices from Apple Business Manager, filtered by integration, serial number or enrollment (Iru API v2, Preview) |
-| [`iru_blueprints`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprints) | data source | List blueprints, optionally by name |
-| [`iru_blueprint_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_library_items) | data source | Library items assigned to a blueprint, including ones assigned outside Terraform |
-| [`iru_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/library_items) | data source | Look up library items of any type (Iru API v2, Preview) |
-| [`iru_blueprint_routing_activity`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_routing_activity) | data source | Recent Blueprint Routing activity: enrollments, routing decisions, config changes |
-| [`iru_custom_profiles`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/custom_profiles) | data source | List custom profiles, optionally by name |
-| [`iru_custom_scripts`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/custom_scripts) | data source | List custom scripts, optionally by name |
-| [`iru_tags`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/tags) | data source | List tags, optionally by name |
-| [`iru_devices`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/devices) | data source | List devices, filtered by blueprint, platform, serial, name, user or asset tag |
-| [`iru_device`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/device) | data source | One device by ID or exact serial number |
-| [`iru_device_details`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/device_details) | data source | A device's full detail record, as JSON |
-| [`iru_users`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/users) | data source | List directory users |
-| [`iru_user`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/user) | data source | One user by ID or email |
-| [`iru_self_service_categories`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/self_service_categories) | data source | Look up Self Service category IDs |
+| [`iru_blueprint`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/blueprint) | resource | Blueprints (new ones are `map`; existing classic blueprints can be imported) |
+| [`iru_blueprint_assignment`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/blueprint_assignment) | resource | Assign a library item to a blueprint |
+| [`iru_blueprint_assignment_map`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/blueprint_assignment_map) | resource | The complete assignment map of a blueprint, with its conditional rules (Iru API v2, Preview; destroy leaves the assignments as is) |
+| [`iru_custom_app`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/custom_app) | resource | Custom apps, with their Self Service page, Liftoff and icon; `iru_upload` uploads the installer (Iru API v2, Preview) |
+| [`iru_in_house_app`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/in_house_app) | resource | In-house `.ipa` apps for iPhone, iPad and Apple TV; uploads from `source` |
+| [`iru_custom_profile`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/custom_profile) | resource | Custom configuration profiles from a `.mobileconfig` (Iru API v2, Preview) |
+| [`iru_custom_script`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/custom_script) | resource | Custom scripts, with optional remediation, their Self Service page, Liftoff and icon (Iru API v2, Preview) |
+| [`iru_blueprint_routing`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/blueprint_routing) | resource | The tenant's Blueprint Routing enrollment code (import only; destroy leaves the setting as is) |
+| [`iru_device`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/device) | resource | Asset tag, user, blueprint and tags of an enrolled device (import only; destroy never touches the device) |
+| [`iru_device_note`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/device_note) | resource | A note on a device; changes only the note, never the device |
+| [`iru_tag`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/tag) | resource | Tags (Iru API v2, Preview) |
+| [`iru_upload`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/upload) | resource | Uploads an installer, icon or image for other resources to use (Iru API v2, Preview) |
+| [`iru_library_item`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/library_item) | resource | Any other library item, such as an Auto App, FileVault or Passport, with its secrets kept out of state (Iru API v2, Preview; destroy deletes the item) |
+| [`iru_self_service_category`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/self_service_category) | resource | Custom Self Service categories; the API cannot set their icon (Iru API v2, Preview) |
+| [`iru_self_service_category_order`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/self_service_category_order) | resource | The display order of the custom Self Service categories (Iru API v2, Preview; import only, destroy leaves the order as is) |
+| [`iru_self_service_branding`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/self_service_branding) | resource | The header texts and logos of Self Service (Iru API v2, Preview; import only, destroy leaves the branding as is) |
+| [`iru_ade_integration`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/ade_integration) | resource | The connection to an MDM server of Apple Business Manager for ADE, with its server token kept out of state (Iru API v2, Preview; destroy disconnects it) |
+| [`iru_ade_device`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/resources/ade_device) | resource | Blueprint, user, asset tag and tags of a device that has not enrolled yet (Iru API v2, Preview; import only, destroy never touches the device) |
+| [`iru_ade_devices`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/ade_devices) | data source | List the devices from Apple Business Manager, filtered by integration, serial number or enrollment (Iru API v2, Preview) |
+| [`iru_blueprints`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/blueprints) | data source | List blueprints, optionally by name |
+| [`iru_blueprint_library_items`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/blueprint_library_items) | data source | Library items assigned to a blueprint, including ones assigned outside Terraform |
+| [`iru_library_items`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/library_items) | data source | Look up library items of any type (Iru API v2, Preview) |
+| [`iru_blueprint_routing_activity`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/blueprint_routing_activity) | data source | Recent Blueprint Routing activity: enrollments, routing decisions, config changes |
+| [`iru_custom_profiles`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/custom_profiles) | data source | List custom profiles, optionally by name |
+| [`iru_custom_scripts`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/custom_scripts) | data source | List custom scripts, optionally by name |
+| [`iru_tags`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/tags) | data source | List tags, optionally by name |
+| [`iru_devices`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/devices) | data source | List devices, filtered by blueprint, platform, serial, name, user or asset tag |
+| [`iru_device`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/device) | data source | One device by ID or exact serial number |
+| [`iru_device_details`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/device_details) | data source | A device's full detail record, as JSON |
+| [`iru_users`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/users) | data source | List directory users |
+| [`iru_user`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/user) | data source | One user by ID or email |
+| [`iru_self_service_categories`](https://registry.terraform.io/providers/instrumental-elio/iru/latest/docs/data-sources/self_service_categories) | data source | Look up Self Service category IDs |
 
 ## Importing existing objects
 
@@ -266,7 +269,7 @@ make generate   # regenerate docs/ from schemas, examples and templates/
 ```
 
 To run against a local build, add a `dev_overrides` block to `~/.terraformrc`
-pointing `dmcphearson/iru` at your `$GOPATH/bin`, then run Terraform normally
+pointing `instrumental-elio/iru` at your `$GOPATH/bin`, then run Terraform normally
 (skip `terraform init`).
 
 ## Contributing

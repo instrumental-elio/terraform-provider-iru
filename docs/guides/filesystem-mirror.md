@@ -13,18 +13,18 @@ with Iru itself. From a clone of this repo, `make mirror-zip` builds a zip conta
 `amd64` binaries in Terraform's unpacked filesystem-mirror layout:
 
 ```
-registry.terraform.io/dmcphearson/iru/<version>/darwin_arm64/terraform-provider-iru_v<version>
-registry.terraform.io/dmcphearson/iru/<version>/darwin_amd64/terraform-provider-iru_v<version>
+registry.terraform.io/instrumental-elio/iru/<version>/darwin_arm64/terraform-provider-iru_v<version>
+registry.terraform.io/instrumental-elio/iru/<version>/darwin_amd64/terraform-provider-iru_v<version>
 ```
 
 Deploy it as an Iru custom app that unzips into the machine-wide mirror
 `/Library/Application Support/io.terraform/plugins`, which every user's Terraform
 searches automatically. Example custom app scripts are in
-[`examples/mirror-install`](https://github.com/dmcphearson/terraform-provider-iru/tree/main/examples/mirror-install): `preinstall.sh` installs a
+[`examples/mirror-install`](https://github.com/instrumental-elio/terraform-provider-iru/tree/main/examples/mirror-install): `preinstall.sh` installs a
 pinned, checksum-verified Terraform if none is present, and `postinstall.sh` strips
 Gatekeeper quarantine, fixes permissions and ad-hoc signs the binaries if needed.
 `sudo scripts/simulate-iru-install.sh` (in the repo) runs the same install locally to test them.
-`terraform init` then resolves `dmcphearson/iru` from the
+`terraform init` then resolves `instrumental-elio/iru` from the
 local mirror with a real lockfile and version pin, with no registry access and no
 `dev_overrides`.
 
