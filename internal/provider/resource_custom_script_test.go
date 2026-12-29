@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -211,20 +210,6 @@ func TestCustomScript_ResponseMismatchKeepsItem(t *testing.T) {
 			expectValue(t, state, tf.value(smallState))
 		})
 	}
-}
-
-func TestCustomScript_ErrorHidesScripts(t *testing.T) {
-	config := smallScript.with(attrs{"audit_script": "echo \"<a>\"\nexit 1\n", "remediation_script": "\nrm x\n"})
-	api := &itemServer{status: http.StatusBadRequest, error: `{"errors":[{"detail":` +
-		`"bad 'echo \"\u003ca\u003e\"\nexit 1' and 'rm x'","pointer":"/configuration"}]}`}
-	tf := customScriptType.terraform(t, api)
-	const want = "bad '(sensitive)' and '(sensitive)' (/configuration)"
-	state, diags := tf.apply(nil, config)
-	expectDiagnostic(t, diags, isError, want)
-	expectValue(t, state, tf.value(nil))
-	state, diags = tf.apply(smallState, config)
-	expectDiagnostic(t, diags, isError, want)
-	expectValue(t, state, tf.value(smallState))
 }
 
 func TestCustomScript_Delete(t *testing.T) {

@@ -44,6 +44,24 @@ type selfService struct {
 	InformationLink   *informationLink `tfsdk:"information_link" json:"information_link"`
 }
 
+// UnmarshalJSON reads an empty text as none, because the configuration takes no empty text.
+func (s *selfService) UnmarshalJSON(raw []byte) error {
+	type plain selfService
+	if err := json.Unmarshal(raw, (*plain)(s)); err != nil {
+		return err
+	}
+	for _, text := range []**string{&s.DisplayName, &s.ShortDescription, &s.ActionButtonLabel} {
+		emptyAsNull(text)
+	}
+	return nil
+}
+
+func emptyAsNull(text **string) {
+	if *text != nil && **text == "" {
+		*text = nil
+	}
+}
+
 type longDescription struct {
 	Text        string `tfsdk:"text" json:"text"`
 	RequireRead bool   `tfsdk:"require_read" json:"require_read"`
@@ -59,6 +77,16 @@ type informationLink struct {
 type liftoff struct {
 	Mode         string  `tfsdk:"mode" json:"mode"`
 	FriendlyName *string `tfsdk:"friendly_name" json:"friendly_name,omitempty"`
+}
+
+// UnmarshalJSON reads an empty name as none, like that of selfService.
+func (l *liftoff) UnmarshalJSON(raw []byte) error {
+	type plain liftoff
+	if err := json.Unmarshal(raw, (*plain)(l)); err != nil {
+		return err
+	}
+	emptyAsNull(&l.FriendlyName)
+	return nil
 }
 
 // isDefault reports whether l is what Iru answers for an item without settings.
@@ -98,7 +126,7 @@ func shortText(limit int, description string) schema.StringAttribute {
 	return schema.StringAttribute{
 		Optional:            true,
 		MarkdownDescription: fmt.Sprintf("%s, %d characters at most.", description, limit),
-		Validators:          []validator.String{stringvalidator.UTF8LengthAtMost(limit)},
+		Validators:          []validator.String{stringvalidator.UTF8LengthBetween(1, limit)},
 	}
 }
 
@@ -158,7 +186,7 @@ func liftoffAttribute() schema.SingleNestedAttribute {
 				Optional: true,
 				MarkdownDescription: "Name shown in Liftoff instead of the name of the item, 255 characters at most. " +
 					"Only with the mode `during_liftoff`.",
-				Validators: []validator.String{stringvalidator.UTF8LengthAtMost(255)},
+				Validators: []validator.String{stringvalidator.UTF8LengthBetween(1, 255)},
 			},
 		},
 	}

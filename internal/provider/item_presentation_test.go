@@ -68,8 +68,10 @@ func TestSelfService_RoundTrip(t *testing.T) {
 		"every field":    {fullSelfServiceJSON, fullSelfService, fullSelfServiceJSON},
 		"only required":  {required, attrs{"category_id": "g1", "is_recommended": false}, required},
 		"fields missing": {`{"category_id":"g1"}`, attrs{"category_id": "g1", "is_recommended": false}, required},
-		"null":           {`null`, nil, `null`},
-		"missing":        {``, nil, `null`},
+		"empty texts": {`{"category_id":"g1","display_name":"","short_description":"","action_button_label":""}`,
+			attrs{"category_id": "g1", "is_recommended": false}, required},
+		"null":    {`null`, nil, `null`},
+		"missing": {``, nil, `null`},
 	} {
 		t.Run(name, func(t *testing.T) { p.expectRoundTrip(t, tc.raw, tc.want, tc.sent) })
 	}
@@ -85,9 +87,12 @@ func TestLiftoff_RoundTrip(t *testing.T) {
 		"every field": {`{"mode":"during_liftoff","friendly_name":"Tools"}`,
 			attrs{"mode": "during_liftoff", "friendly_name": "Tools"}, `{"mode":"during_liftoff","friendly_name":"Tools"}`},
 		// Iru refuses friendly_name, even null, with these modes.
-		"hidden":             {`{"mode":"during_liftoff_hidden"}`, attrs{"mode": "during_liftoff_hidden"}, `{"mode":"during_liftoff_hidden"}`},
-		"after":              {`{"mode":"after_liftoff"}`, attrs{"mode": "after_liftoff"}, `{"mode":"after_liftoff"}`},
-		"default":            {`{"mode":"during_liftoff","friendly_name":null}`, nil, `null`},
+		"hidden":              {`{"mode":"during_liftoff_hidden"}`, attrs{"mode": "during_liftoff_hidden"}, `{"mode":"during_liftoff_hidden"}`},
+		"after":               {`{"mode":"after_liftoff"}`, attrs{"mode": "after_liftoff"}, `{"mode":"after_liftoff"}`},
+		"default":             {`{"mode":"during_liftoff","friendly_name":null}`, nil, `null`},
+		"default, empty name": {`{"mode":"during_liftoff","friendly_name":""}`, nil, `null`},
+		"hidden, empty name": {`{"mode":"during_liftoff_hidden","friendly_name":""}`,
+			attrs{"mode": "during_liftoff_hidden"}, `{"mode":"during_liftoff_hidden"}`},
 		"default, only mode": {`{"mode":"during_liftoff"}`, nil, `null`},
 		"null":               {`null`, nil, `null`},
 		"missing":            {``, nil, `null`},

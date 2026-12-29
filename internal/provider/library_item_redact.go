@@ -29,7 +29,11 @@ func redactSecrets(text string, secrets types.String) string {
 	if secrets.IsNull() || json.Unmarshal([]byte(secrets.ValueString()), &document) != nil {
 		return text
 	}
-	values := stringValues(document)
+	return redactValues(text, stringValues(document))
+}
+
+// redactValues is redactSecrets for values, none of which may be empty.
+func redactValues(text string, values []string) string {
 	hidden := make([]bool, len(text)) // the bytes of text that belong to a secret
 	plain := unescaped{text: []byte(text), source: make([]int, len(text)+1)}
 	for i := range plain.source {

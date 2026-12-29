@@ -16,16 +16,32 @@ type APIError struct {
 	Body       string
 }
 
-func (e *APIError) Error() string {
-	if message := problemMessage(e.Body); message != "" {
+func (e *APIError) Error() string { return e.message(nil) }
+
+func (e *APIError) message(hidden func(pointer string) bool) string {
+	if message := problemMessage(e.Body, hidden); message != "" {
 		return fmt.Sprintf("iru API error: status=%d: %s", e.StatusCode, message)
 	}
 	return fmt.Sprintf("iru API error: status=%d body=%s", e.StatusCode, e.Body)
 }
 
+// ErrorHidingDetails returns the text of err. A problem that Iru reports at a pointer
+// for which hidden is true shows only that pointer.
+func ErrorHidingDetails(err error, hidden func(pointer string) bool) string {
+	var response interface {
+		error
+		message(hidden func(pointer string) bool) string
+	}
+	if !errors.As(err, &response) {
+		return err.Error()
+	}
+	return strings.Replace(err.Error(), response.Error(), response.message(hidden), 1)
+}
+
 // problemMessage summarises an application/problem+json body as used by API v2.
-// It returns "" when body is not in that format.
-func problemMessage(body string) string {
+// It returns "" when body is not in that format. hidden is that of ErrorHidingDetails,
+// or nil to hide nothing.
+func problemMessage(body string, hidden func(pointer string) bool) string {
 	var problem struct {
 		Errors []struct {
 			Title   string `json:"title"`
@@ -41,6 +57,9 @@ func problemMessage(body string) string {
 		message := entry.Detail
 		if message == "" {
 			message = entry.Title
+		}
+		if hidden != nil && hidden(entry.Pointer) {
+			message = "details hidden"
 		}
 		if message == "" {
 			continue
@@ -59,8 +78,10 @@ type NotFoundError struct {
 	Body string
 }
 
-func (e *NotFoundError) Error() string {
-	if message := problemMessage(e.Body); message != "" {
+func (e *NotFoundError) Error() string { return e.message(nil) }
+
+func (e *NotFoundError) message(hidden func(pointer string) bool) string {
+	if message := problemMessage(e.Body, hidden); message != "" {
 		return "iru API error: not found: " + message
 	}
 	return "iru API error: not found"

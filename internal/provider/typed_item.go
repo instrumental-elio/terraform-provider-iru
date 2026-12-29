@@ -47,7 +47,7 @@ type typedItemModel[M any] interface {
 	// keepEquivalent takes the values of prior that mean the same but are written
 	// differently.
 	keepEquivalent(prior *M)
-	// bodies returns the texts that no error may show.
+	// bodies returns the texts that no error may show. bodyFields names their fields.
 	bodies() []types.String
 }
 
@@ -117,7 +117,7 @@ func (r *typedItemResource[M, P]) Create(ctx context.Context, req resource.Creat
 	in.Type = r.itemType()
 	item, err := r.client.CreateLibraryItem(ctx, in)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating "+itemNoun(r.itemType()), hideBodies(err, P(&plan).bodies()))
+		resp.Diagnostics.AddError("Error creating "+itemNoun(r.itemType()), hideBodies[M, P](err, &plan))
 		return
 	}
 	// The item exists from here on, so its ID is saved before anything can fail.
@@ -144,7 +144,7 @@ func (r *typedItemResource[M, P]) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading "+itemNoun(r.itemType()), err.Error())
+		resp.Diagnostics.AddError("Error reading "+itemNoun(r.itemType()), hideBodies[M, P](err, &state))
 		return
 	}
 	current, diags := loadTypedItem[M, P](ctx, item)
@@ -173,7 +173,7 @@ func (r *typedItemResource[M, P]) Update(ctx context.Context, req resource.Updat
 	id := P(&state).common().ID
 	item, err := updateLibraryItem(ctx, r.client, id.ValueString(), changedInput(planned, prior))
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating "+itemNoun(r.itemType()), hideBodies(err, P(&plan).bodies()))
+		resp.Diagnostics.AddError("Error updating "+itemNoun(r.itemType()), hideBodies[M, P](err, &plan, &state))
 		return
 	}
 	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, id)...)
@@ -182,13 +182,13 @@ func (r *typedItemResource[M, P]) Update(ctx context.Context, req resource.Updat
 }
 
 func (r *typedItemResource[M, P]) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var id types.String
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("id"), &id)...)
+	var state M
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteLibraryItem(ctx, id.ValueString()); err != nil && !client.IsNotFound(err) {
-		resp.Diagnostics.AddError("Error deleting "+itemNoun(r.itemType()), err.Error())
+	if err := r.client.DeleteLibraryItem(ctx, P(&state).common().ID.ValueString()); err != nil && !client.IsNotFound(err) {
+		resp.Diagnostics.AddError("Error deleting "+itemNoun(r.itemType()), hideBodies[M, P](err, &state))
 	}
 }
 

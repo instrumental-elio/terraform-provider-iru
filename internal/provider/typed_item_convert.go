@@ -119,15 +119,29 @@ func inputDifference(want, got client.LibraryItemInput) (string, error) {
 	return strings.TrimPrefix(strings.TrimPrefix(pointer, "/configuration"), "/"), err
 }
 
-// hideBodies returns the message of err without the bodies, which the API may quote.
-// They are searched without their outer whitespace, which Iru may strip.
-func hideBodies(err error, bodies []types.String) string {
+// bodyFields are the API fields that hold a body: a script or a profile.
+var bodyFields = []string{"audit_script", "remediation_script"}
+
+// atBody reports whether pointer, a JSON Pointer, is at or inside a body.
+func atBody(pointer string) bool {
+	return slices.ContainsFunc(strings.Split(pointer, "/"), func(field string) bool {
+		return slices.Contains(bodyFields, field)
+	})
+}
+
+// hideBodies returns the message of err without the bodies of models, which the API may
+// quote. They are searched without their outer whitespace, which Iru may strip. A detail
+// about a body is left out, because it may quote only a part of it.
+func hideBodies[M any, P typedItemModel[M]](err error, models ...*M) string {
 	var texts []string
-	for _, body := range bodies {
-		texts = append(texts, strings.TrimSpace(body.ValueString()))
+	for _, m := range models {
+		for _, body := range P(m).bodies() {
+			if text := strings.TrimSpace(body.ValueString()); text != "" {
+				texts = append(texts, text)
+			}
+		}
 	}
-	document, _ := json.Marshal(texts) // strings always encode
-	return redactSecrets(err.Error(), types.StringValue(string(document)))
+	return redactValues(client.ErrorHidingDetails(err, atBody), texts)
 }
 
 // rawString returns value as JSON. A null value is an explicit null.
