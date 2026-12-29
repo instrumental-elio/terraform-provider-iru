@@ -127,7 +127,7 @@ var integrationValidation = map[string]struct {
 	"empty phone":             {attrs{"support_phone": ""}, "between 1 and 50"},
 	"long phone":              {attrs{"support_phone": strings.Repeat("1", 51)}, "between 1 and 50"},
 	"empty token":             {attrs{"server_token_wo": ""}, "between 1 and 65536"},
-	"long token":              {attrs{"server_token_wo": strings.Repeat("A", 65537)}, "between 1 and 65536"},
+	"long token":              {attrs{"server_token_wo": strings.Repeat("A", 65540)}, "between 1 and 65536"},
 	"token without a version": {attrs{"server_token_wo_version": nil}, "needs server_token_wo_version"},
 	"version without a token": {attrs{"server_token_wo": nil}, "needs server_token_wo"},
 }

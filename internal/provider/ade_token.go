@@ -10,6 +10,13 @@ import (
 // it. Shorter text may be in the token by chance.
 const tokenPart = 16
 
+// isBase64File reports whether token is a file in standard base64 with padding. Line breaks
+// in it do not matter. An empty token passes, because its length is checked elsewhere.
+func isBase64File(token string) bool {
+	decoded, err := base64.StdEncoding.DecodeString(token)
+	return err == nil && (len(decoded) > 0 || token == "")
+}
+
 // hideServerToken returns the message of err without token, in base64 or decoded, which
 // the API may quote whole or cut off. Every part of tokenPart bytes or more is hidden. A
 // shorter part stays visible, and so does the rest, because it has the reason of Apple.

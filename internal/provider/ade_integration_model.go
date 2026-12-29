@@ -66,8 +66,8 @@ func (m *adeIntegrationModel) fillUnknown(current adeIntegrationModel) {
 	}
 }
 
-// checkToken wants the token and its version together in m, a configuration. Unknown
-// values pass, so it runs again before a request.
+// checkToken wants the token and its version together in m, a configuration, and the token
+// in base64. Unknown values pass, so it runs again before a request.
 func (m *adeIntegrationModel) checkToken() diag.Diagnostics {
 	var diags diag.Diagnostics
 	if isKnown(m.ServerTokenWO) && m.ServerTokenWOVersion.IsNull() {
@@ -77,6 +77,11 @@ func (m *adeIntegrationModel) checkToken() diag.Diagnostics {
 	if isKnown(m.ServerTokenWOVersion) && m.ServerTokenWO.IsNull() {
 		diags.AddAttributeError(path.Root("server_token_wo"), "Missing server_token_wo",
 			"server_token_wo_version needs server_token_wo, the token to send. Set both or neither.")
+	}
+	if isKnown(m.ServerTokenWO) && !isBase64File(m.ServerTokenWO.ValueString()) {
+		diags.AddAttributeError(path.Root("server_token_wo"), "server_token_wo is not in base64",
+			"server_token_wo must be the .p7m file of Apple Business Manager in standard base64 with padding, as "+
+				"filebase64() returns it. The text of the file itself is not accepted. The value is not shown here.")
 	}
 	return diags
 }

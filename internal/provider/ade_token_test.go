@@ -173,6 +173,45 @@ func TestHideServerToken_Short(t *testing.T) {
 	}
 }
 
+func TestADEIntegration_TokenIsBase64(t *testing.T) {
+	lines := serverToken[:64] + "\r\n" + serverToken[64:] + "\n"
+	for name, tc := range map[string]struct {
+		token any
+		valid bool
+	}{
+		"one line": {serverToken, true}, "in lines": {lines, true}, "unknown": {unknown, true},
+		"file itself": {fakeTokenFile, false}, "no padding": {strings.TrimRight(serverToken, "="), false},
+		"cut off": {serverToken[:41], false}, "URL alphabet": {"RkFL-_==", false},
+		"space": {serverToken[:64] + " " + serverToken[64:], false}, "only line breaks": {"\r\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			diags := adeIntegrationType.terraform(t, &adeServer{}).validate(adeConfig.with(attrs{"server_token_wo": tc.token}))
+			if tc.valid {
+				expectNoDiagnostics(t, diags)
+				return
+			}
+			expectDiagnostic(t, diags, isError, "filebase64()")
+			output := &shown{t: t}
+			output.diagnostics(diags)
+			output.expectNoToken()
+		})
+	}
+}
+
+// A token that is unknown in the plan is checked before it is sent.
+func TestADEIntegration_LateTokenIsBase64(t *testing.T) {
+	for name, prior := range map[string]attrs{"create": nil, "renew": adeState.with(attrs{"server_token_wo_version": 0})} {
+		api := &adeServer{integrations: exampleIntegrations()}
+		tf := adeIntegrationType.terraform(t, api)
+		planned := tf.plan(prior, adeConfig.with(attrs{"server_token_wo": unknown}))
+		_, diags := tf.applyConfig(tf.value(prior), planned, tf.value(adeConfig.with(attrs{"server_token_wo": fakeTokenFile})))
+		expectDiagnostic(t, diags, isError, "filebase64()")
+		if len(api.requests) != 0 {
+			t.Errorf("%s: sent %d requests, want none", name, len(api.requests))
+		}
+	}
+}
+
 func TestADEIntegration_TokenNeverShown(t *testing.T) {
 	api := &adeServer{}
 	tf := adeIntegrationType.terraform(t, api)
