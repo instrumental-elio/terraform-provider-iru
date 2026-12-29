@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 )
@@ -14,8 +12,6 @@ import (
 // configuration object depends on the type.
 
 const libraryItemsPath = "/api/v2/library-items"
-
-var errNoID = errors.New("response has no id")
 
 // LibraryItem is a library item as the API returns it.
 type LibraryItem struct {
@@ -64,14 +60,7 @@ func libraryItemPath(id string) string {
 // CreateLibraryItem creates an item. A POST that may have been applied is not replayed.
 // The returned item always has an ID.
 func (c *Client) CreateLibraryItem(ctx context.Context, in LibraryItemInput) (*LibraryItem, error) {
-	item, err := requestV2[LibraryItem](ctx, c.DoJSON, http.MethodPost, libraryItemsPath, in)
-	if err == nil && item.ID == "" {
-		err = errNoID
-	}
-	if errors.Is(err, errDecode) || errors.Is(err, errNoData) || errors.Is(err, errNoID) {
-		return nil, fmt.Errorf("the library item may exist, so check Iru before applying again: %w", err)
-	}
-	return item, err
+	return createV2(ctx, c, libraryItemsPath, "library item", in, func(item *LibraryItem) string { return item.ID })
 }
 
 // GetLibraryItem reads one item.

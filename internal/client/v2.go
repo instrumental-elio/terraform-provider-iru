@@ -22,7 +22,10 @@ var (
 	relPattern = regexp.MustCompile(`(?i);\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))`)
 )
 
-var errNoData = errors.New("response has no data")
+var (
+	errNoData = errors.New("response has no data")
+	errNoID   = errors.New("response has no id")
+)
 
 type dataEnvelope[T any] struct {
 	Data *T `json:"data"`
@@ -49,6 +52,18 @@ func requestV2[T any](ctx context.Context, send sender, method, path string, bod
 		return nil, fmt.Errorf("%s %s: %w", method, path, errNoData)
 	}
 	return env.Data, nil
+}
+
+// createV2 creates an object, called what in errors. The returned object always has an ID.
+func createV2[T any](ctx context.Context, c *Client, path, what string, body any, id func(*T) string) (*T, error) {
+	object, err := requestV2[T](ctx, c.DoJSON, http.MethodPost, path, body)
+	if err == nil && id(object) == "" {
+		err = errNoID
+	}
+	if errors.Is(err, errDecode) || errors.Is(err, errNoData) || errors.Is(err, errNoID) {
+		return nil, fmt.Errorf("the %s may exist, so check Iru before applying again: %w", what, err)
+	}
+	return object, err
 }
 
 // listV2 returns the items of every page. path must not carry a query string.

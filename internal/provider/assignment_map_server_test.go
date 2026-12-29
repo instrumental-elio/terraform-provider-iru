@@ -117,11 +117,17 @@ type terraform struct {
 	object   tftypes.Object
 }
 
-func newTerraform(t *testing.T, api http.Handler) terraform {
+// newLocalClient returns a client for a server with api.
+func newLocalClient(t *testing.T, api http.Handler) *client.Client {
 	t.Helper()
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
-	local := localProvider{&iruProvider{}, client.New(srv.URL, "test-token", "test")}
+	return client.New(srv.URL, "test-token", "test")
+}
+
+func newTerraform(t *testing.T, api http.Handler) terraform {
+	t.Helper()
+	local := localProvider{&iruProvider{}, newLocalClient(t, api)}
 	server, err := providerserver.NewProtocol6WithError(local)()
 	if err != nil {
 		t.Fatal(err)

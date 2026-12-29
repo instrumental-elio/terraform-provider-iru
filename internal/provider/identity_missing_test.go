@@ -27,24 +27,30 @@ func TestRead_MissingObjectWithoutIdentity(t *testing.T) {
 		"blueprint":                       {"iru_blueprint", missing, byID, byID},
 		"device":                          {"iru_device", missing, byID, byID},
 		"in-house app":                    {"iru_in_house_app", missing, byID, byID},
+		"category":                        {categoryType, missing, byID, byID},
 		"assignment, no blueprint":        {"iru_blueprint_assignment", missing, assignment, assignmentIdentity},
 		"assignment, item not in the map": {"iru_blueprint_assignment", empty, assignment, assignmentIdentity},
 		"device note": {"iru_device_note", missing, attrs{"id": "d1:n1", "device_id": "d1", "note_id": "n1"},
 			attrs{"device_id": "d1", "note_id": "n1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tf := tc.resource.terraform(t, tc.api)
-			resp, err := tf.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
-				TypeName: tf.typeName, CurrentState: dynamic(t, tf.value(tc.state)),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			expectNoDiagnostics(t, resp.Diagnostics)
-			expectValue(t, tf.static(resp.NewState), tf.value(nil))
-			expectIdentity(t, resp.NewIdentity, tc.identity)
+			tc.resource.terraform(t, tc.api).expectRemoved(t, tc.state, tc.identity)
 		})
 	}
+}
+
+// expectRemoved wants a read of state without an identity to remove the resource.
+func (tf typedTerraform) expectRemoved(t *testing.T, state, identity attrs) {
+	t.Helper()
+	resp, err := tf.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
+		TypeName: tf.typeName, CurrentState: dynamic(t, tf.value(state)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectNoDiagnostics(t, resp.Diagnostics)
+	expectValue(t, tf.static(resp.NewState), tf.value(nil))
+	expectIdentity(t, resp.NewIdentity, identity)
 }
 
 // Iru finds an object by its ID in any spelling, and answers with its own. The framework
@@ -56,6 +62,7 @@ func TestRead_IDSpelling(t *testing.T) {
 		"iru_device":       `{"device_id":"ab1","device_name":"Mac"}`,
 		"iru_in_house_app": `{"id":"ab1","name":"Field"}`,
 		"iru_library_item": item(itemJSON("screensaver", `{}`, `,"id":"ab1"`)),
+		categoryType:       item(`{"id":"ab1","slug":null,"name":"Tools","icon":"app","description":null,"position":2}`),
 		customScriptType:   item(scriptJSON(smallConfiguration, `,"id":"ab1"`)),
 	} {
 		t.Run(string(typeName), func(t *testing.T) {

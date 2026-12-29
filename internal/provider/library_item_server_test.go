@@ -83,20 +83,31 @@ func (a attrs) valueOf(object tftypes.Object) tftypes.Value {
 // itemRequest is a request without its host. body is "" for GET and DELETE.
 type itemRequest struct{ method, path, body string }
 
-// itemServer is an API that answers every read and write with item.
-type itemServer struct {
-	mu       sync.Mutex
-	item     string // "" makes the item missing
-	status   int    // answers writes with this status and error, if set
-	error    string
+// requestLog holds the requests that a fake API received. Its owner locks it.
+type requestLog struct {
+	sync.Mutex
 	requests []itemRequest
 }
 
-func (s *itemServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// record adds r and returns its body.
+func (l *requestLog) record(r *http.Request) []byte {
 	body, _ := io.ReadAll(r.Body)
-	s.requests = append(s.requests, itemRequest{r.Method, r.URL.Path, string(body)})
+	l.requests = append(l.requests, itemRequest{r.Method, r.URL.Path, string(body)})
+	return body
+}
+
+// itemServer is an API that answers every read and write with item.
+type itemServer struct {
+	requestLog
+	item   string // "" makes the item missing
+	status int    // answers writes with this status and error, if set
+	error  string
+}
+
+func (s *itemServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.Lock()
+	defer s.Unlock()
+	s.record(r)
 	switch {
 	case s.status != 0 && r.Method != http.MethodGet:
 		w.WriteHeader(s.status)
@@ -111,12 +122,12 @@ func (s *itemServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // expectRequests compares the requests since the last call. Bodies are compared as JSON.
-func (s *itemServer) expectRequests(t *testing.T, want ...itemRequest) {
+func (l *requestLog) expectRequests(t *testing.T, want ...itemRequest) {
 	t.Helper()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	got := s.requests
-	s.requests = nil
+	l.Lock()
+	defer l.Unlock()
+	got := l.requests
+	l.requests = nil
 	if !slices.EqualFunc(got, want, func(a, b itemRequest) bool {
 		return a.method == b.method && a.path == b.path && canonicalBody(a.body) == canonicalBody(b.body)
 	}) {

@@ -126,6 +126,7 @@ func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource 
 		NewDeviceResource,
 		NewDeviceNoteResource,
 		NewLibraryItemResource,
+		NewSelfServiceCategoryResource,
 		NewUploadResource,
 	}
 }
@@ -143,6 +144,7 @@ func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResou
 		NewDeviceNoteListResource,
 		NewInHouseAppListResource,
 		NewLibraryItemListResource,
+		NewSelfServiceCategoryListResource,
 		NewTagListResource,
 	}
 }
