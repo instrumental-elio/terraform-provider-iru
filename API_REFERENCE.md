@@ -281,9 +281,12 @@ calls for one note are not.
 
 GET and the activity are verified live, PATCH is not.
 
-- One setting per tenant. Every endpoint returns 404 while routing is disabled
-  on the tenant. GET/PATCH `/`: `{enrollment_code{code,is_active}}`; PATCH takes
-  either key. Routing rules are not exposed.
+- At most one setting per tenant. Every endpoint returns 404 while routing is
+  disabled on the tenant. Where it was never set up, GET `/` and the activity
+  answer 404 `{"detail":"Blueprint routing configuration not found."}` (verified
+  live). GET/PATCH `/`:
+  `{enrollment_code{code,is_active}}`; PATCH takes either key. Routing rules are
+  not exposed.
 - GET `/activity`: `{count,next,previous,results[]}`, limit/offset (max 300).
   Item: `id` (int), `activity_time`, `activity_type` (`routing_departure`,
   `computer_enrollment`, `enrollment`, `routing_config_edited`, ...),

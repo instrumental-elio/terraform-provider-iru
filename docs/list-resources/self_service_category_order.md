@@ -25,4 +25,4 @@ list "iru_self_service_category_order" "this" {
 
 ### Optional
 
-- `id` (String) Unused: every tenant has exactly one order of the Self Service categories.
+- `id` (String) Unused: a tenant has only one order of the Self Service categories.

@@ -47,7 +47,7 @@ func TestBlueprintRoutingPatch_OnlyChangedKeys(t *testing.T) {
 	}
 }
 
-// The setting always exists: Create must refuse, and Delete must not call the API.
+// The setting is only imported: Create must refuse, and Delete must not call the API.
 func TestBlueprintRoutingResource_NoCreateNoDelete(t *testing.T) {
 	ctx := context.Background()
 	var calls int
@@ -104,4 +104,32 @@ func TestBlueprintRoutingActivityDataSource(t *testing.T) {
 	if !enroll.UserID.IsNull() || enroll.DeviceID.ValueString() != "d1" || enroll.Details.ValueString() != `{"enrollment_type":"DEP"}` {
 		t.Errorf("device event = %+v", enroll)
 	}
+}
+
+// noRouting is a tenant where Blueprint Routing was never set up.
+var noRouting = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"detail":"Blueprint routing configuration not found."}`))
+})
+
+// A query over all types must not fail because Blueprint Routing is not set up.
+func TestBlueprintRoutingList_NotSetUp(t *testing.T) {
+	names, diags := query(t, "iru_blueprint_routing", "id", noRouting, 100)
+	expectNoDiagnostics(t, diags)
+	if len(names) != 0 {
+		t.Errorf("listed %v, want nothing", names)
+	}
+}
+
+// Only a 404 means that Blueprint Routing is not set up.
+func TestBlueprintRoutingList_OtherError(t *testing.T) {
+	refused := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	_, diags := query(t, "iru_blueprint_routing", "id", refused, 100)
+	expectDiagnostic(t, diags, isError, "status=403")
+}
+
+func TestBlueprintRoutingResource_ImportNotSetUp(t *testing.T) {
+	tf := typedResource("iru_blueprint_routing").terraform(t, noRouting)
+	_, diags := tf.importByID(blueprintRoutingID)
+	expectDiagnostic(t, diags, isError, "Set it up in the Iru console first")
 }

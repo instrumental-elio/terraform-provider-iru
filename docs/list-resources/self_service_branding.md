@@ -25,4 +25,4 @@ list "iru_self_service_branding" "this" {
 
 ### Optional
 
-- `id` (String) Unused: every tenant has exactly one Self Service branding.
+- `id` (String) Unused: a tenant has only one Self Service branding.

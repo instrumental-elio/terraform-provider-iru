@@ -204,7 +204,7 @@ Blueprint assignments import as `blueprint_id:library_item_id`, plus
 `:assignment_node_id` on map blueprints that use conditional logic. Assignment
 maps import by the blueprint ID.
 
-Three resources manage a setting that every tenant has once. They can only be
+Three resources manage a setting that a tenant has only once. They can only be
 imported, by a fixed ID: `iru_blueprint_routing` by `blueprint_routing`,
 `iru_self_service_category_order` by `self_service_category_order` and
 `iru_self_service_branding` by `self_service_branding`.
@@ -241,7 +241,9 @@ The Iru API enforces these. The provider checks the first three at plan time.
 - Iru refuses changes to an `iru_ade_device` once the device has enrolled. Plans
   then show a warning until you move it to `iru_device`.
 - Only active library items can be assigned to a blueprint.
-- Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
+- Blueprint Routing endpoints return 404 when routing is disabled on the tenant
+  or was never set up. Set it up in the Iru console before you import
+  `iru_blueprint_routing`.
 
 ## Status
 

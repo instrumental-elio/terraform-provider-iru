@@ -25,4 +25,4 @@ list "iru_blueprint_routing" "this" {
 
 ### Optional
 
-- `id` (String) Unused: every tenant has exactly one routing setting.
+- `id` (String) Unused: a tenant has only one routing setting.

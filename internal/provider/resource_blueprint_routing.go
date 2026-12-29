@@ -30,8 +30,8 @@ const blueprintRoutingID = "blueprint_routing"
 
 func NewBlueprintRoutingResource() resource.Resource { return &blueprintRoutingResource{} }
 
-// blueprintRoutingResource adopts the tenant's Blueprint Routing setting. It
-// always exists, so it is never created, and destroy leaves it as it is.
+// blueprintRoutingResource adopts the tenant's Blueprint Routing setting. It is
+// set up in the Iru console, never created here, and destroy leaves it as it is.
 type blueprintRoutingResource struct {
 	client *client.Client
 }
@@ -49,9 +49,10 @@ func (r *blueprintRoutingResource) Schema(ctx context.Context, req resource.Sche
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the tenant's Blueprint Routing enrollment code, used for Manual " +
 			"and Android Work Profile enrollment.\n\n" +
-			"There is one routing setting per tenant and it always exists, so this resource " +
-			"**cannot create it**: import it with the ID `" + blueprintRoutingID + "`. **Destroy only " +
-			"removes it from Terraform state**; the setting in Iru is left as it is. Routing rules " +
+			"There is only one routing setting per tenant, and this resource **cannot create it**: " +
+			"set up Blueprint Routing in the Iru console first, then import it with the ID `" +
+			blueprintRoutingID + "`. **Destroy only removes it from Terraform state**; the setting " +
+			"in Iru is left as it is. Routing rules " +
 			"are not exposed by the Iru API and are managed in the Iru UI.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -103,6 +104,12 @@ func (r *blueprintRoutingResource) Create(ctx context.Context, req resource.Crea
 
 func (r *blueprintRoutingResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	out, err := r.client.GetBlueprintRouting(ctx)
+	if client.IsNotFound(err) {
+		resp.Diagnostics.AddError("Blueprint Routing is not set up in Iru",
+			"Iru found no Blueprint Routing configuration on this tenant, and this resource cannot create one. "+
+				"Set it up in the Iru console first.")
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading blueprint routing", err.Error())
 		return

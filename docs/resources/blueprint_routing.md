@@ -4,20 +4,20 @@ page_title: "iru_blueprint_routing Resource - iru"
 subcategory: ""
 description: |-
   Manages the tenant's Blueprint Routing enrollment code, used for Manual and Android Work Profile enrollment.
-  There is one routing setting per tenant and it always exists, so this resource cannot create it: import it with the ID blueprint_routing. Destroy only removes it from Terraform state; the setting in Iru is left as it is. Routing rules are not exposed by the Iru API and are managed in the Iru UI.
+  There is only one routing setting per tenant, and this resource cannot create it: set up Blueprint Routing in the Iru console first, then import it with the ID blueprint_routing. Destroy only removes it from Terraform state; the setting in Iru is left as it is. Routing rules are not exposed by the Iru API and are managed in the Iru UI.
 ---
 
 # iru_blueprint_routing (Resource)
 
 Manages the tenant's Blueprint Routing enrollment code, used for Manual and Android Work Profile enrollment.
 
-There is one routing setting per tenant and it always exists, so this resource **cannot create it**: import it with the ID `blueprint_routing`. **Destroy only removes it from Terraform state**; the setting in Iru is left as it is. Routing rules are not exposed by the Iru API and are managed in the Iru UI.
+There is only one routing setting per tenant, and this resource **cannot create it**: set up Blueprint Routing in the Iru console first, then import it with the ID `blueprint_routing`. **Destroy only removes it from Terraform state**; the setting in Iru is left as it is. Routing rules are not exposed by the Iru API and are managed in the Iru UI.
 
 ## Example Usage
 
 ```terraform
-# The routing setting always exists: import it (see Import below), then manage
-# its enrollment code.
+# Set up Blueprint Routing in the Iru console, import it (see Import below), then
+# manage its enrollment code.
 resource "iru_blueprint_routing" "this" {
   enrollment_code = {
     is_active = true
