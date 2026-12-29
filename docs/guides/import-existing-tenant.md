@@ -690,7 +690,7 @@ resources stay in the state until the new configuration is ready.
      required_providers {
        iru = {
          source  = "dmcphearson/iru"
-         version = "~> 0.4"
+         version = "~> 1.0"
        }
      }
    }
@@ -698,7 +698,7 @@ resources stay in the state until the new configuration is ready.
    provider "iru" {}
    ```
 
-   Version 0.4 is the first one with the new names. Put this in
+   Version 1.0 is the first one with the new names. Put this in
    `items.tfquery.hcl`:
 
    ```terraform
@@ -731,7 +731,7 @@ resources stay in the state until the new configuration is ready.
 
 3. Change your own configuration:
 
-   - Set the provider version to `~> 0.4`.
+   - Set the provider version to `~> 1.0`.
    - Rename the attributes with the tables above, or replace each resource with
      the generated one. For an app, keep the generated `installer.file_id` for
      now, unless you want to upload the installer again.

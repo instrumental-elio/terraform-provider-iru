@@ -39,7 +39,7 @@ terraform {
   required_providers {
     iru = {
       source  = "dmcphearson/iru"
-      version = "~> 0.4" # the first release with the resources shown here
+      version = "~> 1.0" # the first release with the resources shown here
     }
   }
 }

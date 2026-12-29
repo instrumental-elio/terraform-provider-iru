@@ -57,7 +57,11 @@ release:
   extra_files:
     - glob: "terraform-registry-manifest.json"
       name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+  # release-please made the release as a draft, with the notes. Publish it only once it
+  # has every file, because the Terraform Registry reads it at that moment.
   draft: false
+  use_existing_draft: true
+  mode: keep-existing
   # Tags like v0.2.0-rc.1 publish as pre-releases, not Latest.
   prerelease: auto
 
