@@ -54,14 +54,14 @@ func (c *profileContent) keepForm(prior profileContent) {
 	}
 }
 
-// bodies returns the file as it is written and as Iru gets it and may quote it.
-func (c *profileContent) bodies() []types.String {
-	bodies := []types.String{c.Mobileconfig, c.MobileconfigBase64}
+// spellings returns the file as it is written and as Iru gets it and may quote it.
+func (c *profileContent) spellings() []types.String {
+	spellings := []types.String{c.Mobileconfig, c.MobileconfigBase64}
 	content, err := c.bytes()
 	if err != nil {
-		return bodies
+		return spellings
 	}
-	return append(bodies,
+	return append(spellings,
 		base64Content(content).MobileconfigBase64,
 		types.StringValue(string(content)),
 		// A JSON decoder replaces each byte that is not UTF-8.

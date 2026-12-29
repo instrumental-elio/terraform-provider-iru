@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -119,13 +120,12 @@ func inputDifference(want, got client.LibraryItemInput) (string, error) {
 	return strings.TrimPrefix(strings.TrimPrefix(pointer, "/configuration"), "/"), err
 }
 
-// bodyFields are the API fields that hold a body: a script or a profile.
-var bodyFields = []string{"audit_script", "remediation_script", "mobileconfig"}
-
-// atBody reports whether pointer, a JSON Pointer, is at or inside a body.
-func atBody(pointer string) bool {
+// atBody reports whether pointer, a JSON Pointer, is at or inside a body of M.
+func atBody[M any, P typedItemModel[M]](pointer string) bool {
+	bodies := P(new(M)).bodies()
 	return slices.ContainsFunc(strings.Split(pointer, "/"), func(field string) bool {
-		return slices.Contains(bodyFields, field)
+		_, isBody := bodies[field]
+		return isBody
 	})
 }
 
@@ -135,14 +135,24 @@ func atBody(pointer string) bool {
 func hideBodies[M any, P typedItemModel[M]](err error, models ...*M) string {
 	var texts []string
 	for _, m := range models {
-		for _, body := range P(m).bodies() {
+		for _, body := range slices.Concat(slices.Collect(maps.Values(P(m).bodies()))...) {
 			if text := strings.TrimSpace(body.ValueString()); text != "" {
 				texts = append(texts, text)
 			}
 		}
 	}
-	return redactValues(client.ErrorHidingDetails(err, atBody), texts)
+	return redactValues(client.ErrorHidingDetails(err, atBody[M, P]), texts)
 }
+
+// errorWithoutBodies is an error with the message of hideBodies.
+type errorWithoutBodies struct {
+	error
+	message string
+}
+
+func (e errorWithoutBodies) Error() string { return e.message }
+
+func (e errorWithoutBodies) Unwrap() error { return e.error }
 
 // rawString returns value as JSON. A null value is an explicit null.
 func rawString(value types.String) json.RawMessage {

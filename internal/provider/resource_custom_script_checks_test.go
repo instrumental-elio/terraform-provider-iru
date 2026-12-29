@@ -3,6 +3,8 @@ package provider
 import (
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
 
 func long(n int) string { return strings.Repeat("é", n) }
@@ -15,13 +17,23 @@ func withLiftoff(mode, name any) attrs {
 	return attrs{"liftoff": attrs{"mode": mode, "friendly_name": name}}
 }
 
-// scriptCheck is a change to fullScript.
-type scriptCheck struct {
+// configCheck is a change to a valid configuration.
+type configCheck struct {
 	changes attrs
 	want    string // text of the error, or "" for none
 }
 
-var scriptChecks = map[string]scriptCheck{
+func (c configCheck) expect(t *testing.T, diags []*tfprotov6.Diagnostic) {
+	t.Helper()
+	if c.want == "" {
+		expectNoDiagnostics(t, diags)
+		return
+	}
+	expectDiagnostic(t, diags, isError, c.want)
+}
+
+// scriptChecks are changes to fullScript.
+var scriptChecks = map[string]configCheck{
 	"self_service_only":            {attrs{"execution_frequency": "self_service_only", "self_service": nil}, "self_service_only"},
 	"self_service_only, offered":   {attrs{"execution_frequency": "self_service_only"}, ""},
 	"self_service_only, unknown":   {attrs{"execution_frequency": "self_service_only", "self_service": unknown}, ""},
@@ -59,12 +71,7 @@ var scriptChecks = map[string]scriptCheck{
 func TestCustomScript_Validation(t *testing.T) {
 	for name, tc := range scriptChecks {
 		t.Run(name, func(t *testing.T) {
-			diags := customScriptType.terraform(t, &itemServer{}).validate(fullScript.with(tc.changes))
-			if tc.want == "" {
-				expectNoDiagnostics(t, diags)
-				return
-			}
-			expectDiagnostic(t, diags, isError, tc.want)
+			tc.expect(t, customScriptType.terraform(t, &itemServer{}).validate(fullScript.with(tc.changes)))
 		})
 	}
 }

@@ -164,34 +164,30 @@ func TestCustomProfile_UnexpectedContent(t *testing.T) {
 	}
 }
 
+// profileChecks are changes to textProfile.
+var profileChecks = map[string]configCheck{
+	"both":                 {attrs{"mobileconfig_base64": "YQ=="}, "mobileconfig_base64"},
+	"neither":              {attrs{"mobileconfig": nil}, "mobileconfig_base64"},
+	"both, one unknown":    {attrs{"mobileconfig_base64": unknown}, ""},
+	"unknown":              {attrs{"mobileconfig": unknown}, ""},
+	"unknown base64":       {attrs{"mobileconfig": nil, "mobileconfig_base64": unknown}, ""},
+	"empty":                {attrs{"mobileconfig": ""}, "mobileconfig"},
+	"empty base64":         {attrs{"mobileconfig": nil, "mobileconfig_base64": ""}, "base64"},
+	"only a line end":      {attrs{"mobileconfig": nil, "mobileconfig_base64": "\n"}, "base64"},
+	"invalid base64":       {attrs{"mobileconfig": nil, "mobileconfig_base64": "<plist/>"}, "filebase64"},
+	"every family":         {attrs{"install_on_device_families": []string{"mac", "iphone", "ipad", "tv", "vision"}}, ""},
+	"unknown families":     {attrs{"install_on_device_families": unknown}, ""},
+	"no families":          {attrs{"install_on_device_families": nil}, "install_on_device_families"},
+	"empty families":       {attrs{"install_on_device_families": []string{}}, "install_on_device_families"},
+	"other family":         {attrs{"install_on_device_families": []string{"mac", "watch"}}, "watch"},
+	"family in upper case": {attrs{"install_on_device_families": []string{"Mac"}}, "Mac"},
+}
+
 func TestCustomProfile_Validation(t *testing.T) {
-	for name, tc := range map[string]struct {
-		changes attrs
-		want    string // text of the error, or "" for none
-	}{
-		"both":                 {attrs{"mobileconfig_base64": "YQ=="}, "mobileconfig_base64"},
-		"neither":              {attrs{"mobileconfig": nil}, "mobileconfig_base64"},
-		"both, one unknown":    {attrs{"mobileconfig_base64": unknown}, ""},
-		"unknown":              {attrs{"mobileconfig": unknown}, ""},
-		"unknown base64":       {attrs{"mobileconfig": nil, "mobileconfig_base64": unknown}, ""},
-		"empty":                {attrs{"mobileconfig": ""}, "mobileconfig"},
-		"empty base64":         {attrs{"mobileconfig": nil, "mobileconfig_base64": ""}, "base64"},
-		"only a line end":      {attrs{"mobileconfig": nil, "mobileconfig_base64": "\n"}, "base64"},
-		"invalid base64":       {attrs{"mobileconfig": nil, "mobileconfig_base64": "<plist/>"}, "filebase64"},
-		"every family":         {attrs{"install_on_device_families": []string{"mac", "iphone", "ipad", "tv", "vision"}}, ""},
-		"unknown families":     {attrs{"install_on_device_families": unknown}, ""},
-		"no families":          {attrs{"install_on_device_families": nil}, "install_on_device_families"},
-		"empty families":       {attrs{"install_on_device_families": []string{}}, "install_on_device_families"},
-		"other family":         {attrs{"install_on_device_families": []string{"mac", "watch"}}, "watch"},
-		"family in upper case": {attrs{"install_on_device_families": []string{"Mac"}}, "Mac"},
-	} {
+	for name, tc := range profileChecks {
 		t.Run(name, func(t *testing.T) {
 			diags := customProfileType.terraform(t, &itemServer{}).validate(textProfile.with(tc.changes))
-			if tc.want == "" {
-				expectNoDiagnostics(t, diags)
-				return
-			}
-			expectDiagnostic(t, diags, isError, tc.want)
+			tc.expect(t, diags)
 			expectNoSecret(t, noItem, diags, "<plist")
 		})
 	}

@@ -47,8 +47,9 @@ type typedItemModel[M any] interface {
 	// keepEquivalent takes the values of prior that mean the same but are written
 	// differently.
 	keepEquivalent(prior *M)
-	// bodies returns the texts that no error may show. bodyFields names their fields.
-	bodies() []types.String
+	// bodies returns the texts that no error may show, by the name of their field in the
+	// API. It names every field that can hold one, even if it is not set.
+	bodies() map[string][]types.String
 }
 
 // typedItemAttributes returns own together with the attributes of typedItem.

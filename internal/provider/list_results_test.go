@@ -38,11 +38,17 @@ func listedItems(answers map[string]int, body string) http.HandlerFunc {
 // and every diagnostic. Terraform reads nothing more once it has limit results.
 func queryItems(t *testing.T, api http.Handler, limit int64) (names []string, diags []*tfprotov6.Diagnostic) {
 	t.Helper()
-	configType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"type": tftypes.String}}
-	config := tftypes.NewValue(configType, map[string]tftypes.Value{"type": tftypes.NewValue(tftypes.String, nil)})
+	return query(t, libraryItemType, "type", api, limit)
+}
+
+// query is queryItems for any resource, whose list takes the filter filterAttr.
+func query(t *testing.T, typeName, filterAttr string, api http.Handler, limit int64) (names []string, diags []*tfprotov6.Diagnostic) {
+	t.Helper()
+	configType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{filterAttr: tftypes.String}}
+	config := tftypes.NewValue(configType, map[string]tftypes.Value{filterAttr: tftypes.NewValue(tftypes.String, nil)})
 	server := newItemTerraform(t, api).server.(tfprotov6.ListResourceServer)
 	stream, err := server.ListResource(context.Background(), &tfprotov6.ListResourceRequest{
-		TypeName: libraryItemType, Config: dynamic(t, config), IncludeResource: true, Limit: limit,
+		TypeName: typeName, Config: dynamic(t, config), IncludeResource: true, Limit: limit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +107,36 @@ func TestList_StopsOnFailureOfEveryRequest(t *testing.T) {
 				t.Errorf("listed %q, want %q", names, want)
 			}
 			expectDiagnostic(t, diags, isError, `"Item i2"`)
+		})
+	}
+}
+
+// Such a detail may quote a part of the script. The error still tells which requests
+// will fail too.
+func TestList_HidesBodyDetails(t *testing.T) {
+	const refusal = `{"errors":[{"detail":"near 'rm x'","pointer":"/configuration/audit_script"}]}`
+	unreadable := func(status int) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/i1") {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(refusal))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[` + scriptJSON(smallConfiguration, ``) + `]}`))
+		}
+	}
+	for name, tc := range map[string]struct {
+		api      http.Handler
+		severity tfprotov6.DiagnosticSeverity
+	}{
+		"listing":         {refuseAll(refusal), isError},
+		"item":            {unreadable(http.StatusBadRequest), isWarning},
+		"item, forbidden": {unreadable(http.StatusForbidden), isError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, diags := query(t, string(customScriptType), "name", tc.api, 100)
+			expectDiagnostic(t, diags, tc.severity, "details hidden (/configuration/audit_script)")
+			expectNoSecret(t, noItem, diags, "rm x")
 		})
 	}
 }

@@ -67,22 +67,24 @@ func newTypedItemListResource[M any, P typedItemModel[M]]() list.ListResource {
 		entries: func(ctx context.Context, c *client.Client, name string) ([]listEntry, error) {
 			items, err := c.ListLibraryItems(ctx, itemType)
 			if err != nil {
-				return nil, err
+				return nil, errorWithoutBodies{err, hideBodies[M, P](err)}
 			}
 			return byID(items, name,
 				func(i client.LibraryItem) string { return i.Name },
 				func(i client.LibraryItem) string { return i.ID },
-				func(ctx context.Context, id string) (any, error) {
-					item, err := c.GetLibraryItem(ctx, id)
-					if err != nil {
-						return nil, err
-					}
-					m, diags := loadTypedItem[M, P](ctx, item)
-					if diags.HasError() {
-						return nil, fmt.Errorf("%v", diags)
-					}
-					return m, nil
-				}), nil
+				func(ctx context.Context, id string) (any, error) { return readTypedItem[M, P](ctx, c, id) }), nil
 		},
 	}
+}
+
+func readTypedItem[M any, P typedItemModel[M]](ctx context.Context, c *client.Client, id string) (any, error) {
+	item, err := c.GetLibraryItem(ctx, id)
+	if err != nil {
+		return nil, errorWithoutBodies{err, hideBodies[M, P](err)}
+	}
+	m, diags := loadTypedItem[M, P](ctx, item)
+	if diags.HasError() {
+		return nil, fmt.Errorf("%v", diags)
+	}
+	return m, nil
 }

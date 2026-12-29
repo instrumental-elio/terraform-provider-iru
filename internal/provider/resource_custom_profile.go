@@ -70,7 +70,8 @@ func (r *customProfileResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional: true,
 				MarkdownDescription: "The profile as text, usually `file(\"wifi.mobileconfig\")`. Set exactly one of " +
 					"`mobileconfig` and `mobileconfig_base64`. An import sets this one, unless Terraform cannot hold the " +
-					"file unchanged as text.",
+					"file unchanged as text. Terraform normalizes text to the Unicode form NFC, which changes the bytes of " +
+					"a file in another form. Use `mobileconfig_base64` when the exact bytes matter.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.ExactlyOneOf(path.MatchRoot("mobileconfig_base64")),
@@ -87,6 +88,10 @@ func (r *customProfileResource) Schema(_ context.Context, _ resource.SchemaReque
 }
 
 func (m *customProfileModel) itemType() string { return customProfileItem }
+
+func (m *customProfileModel) bodies() map[string][]types.String {
+	return map[string][]types.String{"mobileconfig": m.spellings()}
+}
 
 func (m *customProfileModel) input(ctx context.Context) (client.LibraryItemInput, diag.Diagnostics) {
 	var in client.LibraryItemInput

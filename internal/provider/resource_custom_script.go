@@ -95,8 +95,11 @@ func (r *customScriptResource) ValidateConfig(ctx context.Context, req resource.
 
 func (m *customScriptModel) itemType() string { return customScriptItem }
 
-func (m *customScriptModel) bodies() []types.String {
-	return []types.String{m.AuditScript, m.RemediationScript}
+func (m *customScriptModel) bodies() map[string][]types.String {
+	return map[string][]types.String{
+		"audit_script":       {m.AuditScript},
+		"remediation_script": {m.RemediationScript},
+	}
 }
 
 func (m *customScriptModel) input(ctx context.Context) (client.LibraryItemInput, diag.Diagnostics) {

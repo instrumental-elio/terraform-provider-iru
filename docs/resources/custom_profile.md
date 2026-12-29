@@ -50,7 +50,7 @@ resource "iru_custom_profile" "vpn" {
 ### Optional
 
 - `is_active` (Boolean) Whether the item is active. Defaults to `true`.
-- `mobileconfig` (String) The profile as text, usually `file("wifi.mobileconfig")`. Set exactly one of `mobileconfig` and `mobileconfig_base64`. An import sets this one, unless Terraform cannot hold the file unchanged as text.
+- `mobileconfig` (String) The profile as text, usually `file("wifi.mobileconfig")`. Set exactly one of `mobileconfig` and `mobileconfig_base64`. An import sets this one, unless Terraform cannot hold the file unchanged as text. Terraform normalizes text to the Unicode form NFC, which changes the bytes of a file in another form. Use `mobileconfig_base64` when the exact bytes matter.
 - `mobileconfig_base64` (String) The profile in base64, usually `filebase64("signed.mobileconfig")`. Use it for a signed or binary profile, which is not text.
 
 ### Read-Only
