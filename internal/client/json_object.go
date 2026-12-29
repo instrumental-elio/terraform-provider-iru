@@ -16,19 +16,6 @@ import (
 // Comparison and rewriting of the JSON objects of library items. Numbers keep
 // their text, and errors name paths, never values, which may be secrets.
 
-// secretFields is the secret field of each type that has one. "*" stands for every
-// element of an array.
-var secretFields = map[string]string{
-	"airplay_security":  "security/password",
-	"laps":              "users/*/initial_password",
-	"liftoff":           "exit_password",
-	"login_window":      "auto_login/password",
-	"passport":          "authentication/client_secret",
-	"recovery_password": "password/value",
-	"scep":              "shared/challenge",
-	"sso_extension":     "platform_sso/registration_token",
-}
-
 var pointerEscaper = strings.NewReplacer("~", "~0", "/", "~1")
 
 // FirstMismatch returns the path of the first field of want that got does not
@@ -104,23 +91,28 @@ func equalNumber(a, b json.Number) bool {
 }
 
 // MergeJSON lays overlay over base: objects merge by key, arrays of objects merge
-// by position and every other overlay value wins. An empty document adds nothing.
+// by position and every other overlay value wins. Each document must be an object
+// or empty. An empty one adds nothing, and two of them give nil.
 func MergeJSON(base, overlay json.RawMessage) (json.RawMessage, error) {
-	if len(base) == 0 {
-		base, overlay = overlay, nil
-	}
-	merged, err := decodeNumbers(base)
-	if err != nil {
-		return nil, err
-	}
-	if len(overlay) > 0 {
-		over, err := decodeNumbers(overlay)
+	var merged any
+	for _, document := range []json.RawMessage{base, overlay} {
+		if len(document) == 0 {
+			continue
+		}
+		object, err := decodeObject(document)
 		if err != nil {
 			return nil, err
 		}
-		if merged, err = merge(merged, over, ""); err != nil {
+		if merged == nil {
+			merged = object
+			continue
+		}
+		if merged, err = merge(merged, object, ""); err != nil {
 			return nil, err
 		}
+	}
+	if merged == nil {
+		return nil, nil
 	}
 	return canonicalJSON(merged)
 }
@@ -177,69 +169,17 @@ func allObjects(values []any) bool {
 	})
 }
 
-// StripReadOnly removes what the API returns but does not accept: the boolean
-// <field>_set that stands for each secret, and the channels of custom settings.
-func StripReadOnly(itemType string, configuration json.RawMessage) (json.RawMessage, error) {
-	value, err := decodeNumbers(configuration)
+// decodeObject decodes data, which must hold a JSON object.
+func decodeObject(data []byte) (map[string]any, error) {
+	value, err := decodeNumbers(data)
 	if err != nil {
 		return nil, err
 	}
-	if object, ok := value.(map[string]any); ok && itemType == "custom_settings" {
-		delete(object, "channels")
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, errors.New("not a JSON object")
 	}
-	stripSetFlags(value)
-	return canonicalJSON(value)
-}
-
-func stripSetFlags(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, child := range v {
-			if _, flag := child.(bool); flag && strings.HasSuffix(key, "_set") {
-				delete(v, key)
-				continue
-			}
-			stripSetFlags(child)
-		}
-	case []any:
-		for _, child := range v {
-			stripSetFlags(child)
-		}
-	}
-}
-
-// SecretPaths returns the secret fields present in configuration.
-func SecretPaths(itemType string, configuration json.RawMessage) ([]string, error) {
-	value, err := decodeNumbers(configuration)
-	if err != nil {
-		return nil, err
-	}
-	field, found := secretFields[itemType]
-	if !found {
-		return nil, nil
-	}
-	return presentPaths(value, strings.Split(field, "/"), ""), nil
-}
-
-// presentPaths returns the paths under value that match the segments.
-func presentPaths(value any, segments []string, path string) []string {
-	if len(segments) == 0 {
-		return []string{strings.TrimPrefix(path, "/")}
-	}
-	var found []string
-	switch v := value.(type) {
-	case map[string]any:
-		if child, ok := v[segments[0]]; ok {
-			found = presentPaths(child, segments[1:], path+"/"+segments[0])
-		}
-	case []any:
-		if segments[0] == "*" {
-			for i, child := range v {
-				found = append(found, presentPaths(child, segments[1:], path+"/"+strconv.Itoa(i))...)
-			}
-		}
-	}
-	return found
+	return object, nil
 }
 
 // decodeNumbers decodes the single JSON value in data, keeping the text of numbers.

@@ -2,7 +2,6 @@ package client
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -50,6 +49,7 @@ func TestMergeJSON(t *testing.T) {
 		{"number text", `{"v":26.10}`, `{"n":12345678901234567890}`, `{"n":12345678901234567890,"v":26.10}`},
 		{"no base", ``, `{"a":1}`, `{"a":1}`},
 		{"no overlay", `{"b":1,"a":2}`, ``, `{"a":2,"b":1}`},
+		{"neither", ``, ``, ``},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,6 +67,13 @@ func TestMergeJSON_Errors(t *testing.T) {
 		{"empty base array", `{"u":[]}`, `{"u":[{"p":"hunter2"}]}`, "/u"},
 		{"invalid overlay", `{}`, `{"p":hunter2}`, "JSON"},
 		{"trailing content", `{} hunter2`, `{}`, "JSON"},
+		{"scalar overlay", `{}`, `"hunter2"`, "object"},
+		{"array overlay", `{}`, `["hunter2"]`, "object"},
+		{"null overlay", `{"p":"hunter2"}`, `null`, "object"},
+		{"scalar base", `"hunter2"`, `{}`, "object"},
+		{"null base", `null`, `{"p":"hunter2"}`, "object"},
+		{"scalar alone", ``, `"hunter2"`, "object"},
+		{"null alone", `null`, ``, "object"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,56 +85,5 @@ func TestMergeJSON_Errors(t *testing.T) {
 				t.Errorf("the error shows a value: %v", err)
 			}
 		})
-	}
-}
-
-func TestStripReadOnly(t *testing.T) {
-	const in = `{"z":"<","password_set":true,"a":{"x_set":false},"l":[{"y_set":true,"n":1.10}],` +
-		`"data_set":"kept","channels":[1]}`
-	const common = `"data_set":"kept","l":[{"n":1.10}],"z":"\u003c"}`
-	cases := map[string]string{
-		"custom_settings": `{"a":{},` + common,
-		"passport":        `{"a":{},"channels":[1],` + common,
-	}
-	for itemType, want := range cases {
-		got, err := StripReadOnly(itemType, json.RawMessage(in))
-		if err != nil || string(got) != want {
-			t.Errorf("%s: StripReadOnly = %s, %v, want %s", itemType, got, err, want)
-		}
-	}
-	nested, err := StripReadOnly("custom_settings", json.RawMessage(`{"a":{"channels":1}}`))
-	if err != nil || string(nested) != `{"a":{"channels":1}}` {
-		t.Errorf("only configuration.channels is read-only: %s, %v", nested, err)
-	}
-	if _, err := StripReadOnly("passport", json.RawMessage(`{`)); err == nil {
-		t.Error("invalid JSON: want an error")
-	}
-}
-
-func TestSecretPaths(t *testing.T) {
-	cases := []struct {
-		itemType, configuration string
-		want                    []string
-	}{
-		{"airplay_security", `{"security":{"password":"s"}}`, []string{"security/password"}},
-		{"laps", `{"users":[{"name":"a"},{"initial_password":"s"}]}`, []string{"users/1/initial_password"}},
-		{"liftoff", `{"exit_password":"s"}`, []string{"exit_password"}},
-		{"login_window", `{"auto_login":{"password":"s"}}`, []string{"auto_login/password"}},
-		{"passport", `{"authentication":{"client_secret":"s"}}`, []string{"authentication/client_secret"}},
-		{"recovery_password", `{"password":{"value":"s"}}`, []string{"password/value"}},
-		{"scep", `{"shared":{"challenge":null}}`, []string{"shared/challenge"}},
-		{"sso_extension", `{"platform_sso":{"registration_token":"s"}}`, []string{"platform_sso/registration_token"}},
-		{"airplay_security", `{"security":{"type":"none"}}`, nil},
-		{"filevault", `{"security":{"password":"s"},"exit_password":"s"}`, nil},
-		{"laps", `{"users":{"initial_password":"s"}}`, nil},
-	}
-	for _, tc := range cases {
-		got, err := SecretPaths(tc.itemType, json.RawMessage(tc.configuration))
-		if err != nil || !slices.Equal(got, tc.want) {
-			t.Errorf("%s %s: SecretPaths = %q, %v, want %q", tc.itemType, tc.configuration, got, err, tc.want)
-		}
-	}
-	if _, err := SecretPaths("liftoff", json.RawMessage(`{`)); err == nil {
-		t.Error("invalid JSON: want an error")
 	}
 }
