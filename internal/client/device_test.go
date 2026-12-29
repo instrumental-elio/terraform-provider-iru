@@ -85,7 +85,7 @@ func TestDeviceNotes_Paths(t *testing.T) {
 		body, _ := io.ReadAll(r.Body)
 		got = append(got, r.Method+" "+r.URL.Path+" "+string(body))
 		if r.Method == "GET" && r.URL.Path == "/api/v1/devices/d1/notes" {
-			_, _ = w.Write([]byte(`[{"note_id":"n1","content":"<p>hi</p>"}]`))
+			_, _ = w.Write([]byte(`{"device_id":"d1","notes":[{"note_id":"n1","device_id":"d1","content":"<p>hi</p>"}]}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"note_id":"n1","content":"hi","author":"API"}`))
@@ -116,5 +116,16 @@ func TestDeviceNotes_Paths(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A device without notes answers the same object, with an empty list.
+func TestListDeviceNotes_None(t *testing.T) {
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"device_id":"d1","notes":[]}`))
+	}))
+	notes, err := c.ListDeviceNotes(context.Background(), "d1")
+	if err != nil || len(notes) != 0 {
+		t.Fatalf("list = %+v, %v; want none", notes, err)
 	}
 }

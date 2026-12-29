@@ -23,14 +23,16 @@ func notePath(deviceID, noteID string) string {
 	return notesPath(deviceID) + "/" + url.PathEscape(noteID)
 }
 
-// ListDeviceNotes returns every note on a device. The endpoint returns a bare
-// array.
+// ListDeviceNotes returns every note on a device. The endpoint returns an object
+// with the notes, also when there are none.
 func (c *Client) ListDeviceNotes(ctx context.Context, deviceID string) ([]DeviceNote, error) {
-	var out []DeviceNote
+	var out struct {
+		Notes []DeviceNote `json:"notes"`
+	}
 	if err := c.DoJSON(ctx, "GET", notesPath(deviceID), nil, &out); err != nil {
 		return nil, err
 	}
-	return out, nil
+	return out.Notes, nil
 }
 
 // CreateDeviceNote adds a note to a device.

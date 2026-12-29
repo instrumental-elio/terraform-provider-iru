@@ -252,7 +252,10 @@ in `asset_tag` (verified live).
   profile goes to Apple in the background. `last_assignment_result` is null until
   Apple answers `success`, `failed` or `not_accessible`.
 
-## Devices — /api/v1/devices (reads and notes verified live; device PATCH not)
+## Devices — /api/v1/devices
+
+Device reads and the list of notes are verified live. The device PATCH and the
+calls for one note are not.
 
 - GET list returns a **bare array** (no envelope); `limit` (max 300) / `offset`
   paging. Filters: `blueprint_id`, `platform` (`Mac|iPad|iPhone|AppleTV`),
@@ -268,10 +271,11 @@ in `asset_tag` (verified live).
   Polymorphic: non-applicable fields are blank. `user` is `""` when unassigned.
 - GET `/{device_id}/details`: large nested record, shape varies by platform.
 - PATCH `/{device_id}`, secrets under `/{device_id}/secrets/*`.
-- Notes: GET `/{device_id}/notes` (bare array), POST `{content}` (201), GET,
-  PATCH `{content}` and DELETE `/{device_id}/notes/{note_id}`. Item:
-  `note_id, created_at, updated_at, author, content`. Notes written in the UI
-  come back as HTML (`<p>...&nbsp;</p>`).
+- Notes: GET `/{device_id}/notes` returns `{device_id, notes[]}`, also when
+  `notes` is empty. POST `{content}` (201), GET, PATCH `{content}` and DELETE
+  `/{device_id}/notes/{note_id}`. Item:
+  `note_id, device_id, created_at, updated_at, author, content`. Notes written
+  in the UI come back as HTML (`<p>...&nbsp;</p>`).
 
 ## Blueprint Routing — /api/v1/blueprint-routing/
 
