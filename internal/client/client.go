@@ -74,6 +74,16 @@ func (c *Client) DoRaw(ctx context.Context, method, path, contentType string, bo
 	return c.do(ctx, method, path, contentType, body, out)
 }
 
+// replayable reports whether a request can be sent again after a failure that may
+// have happened once the server had already applied it. A repeated POST can create a
+// duplicate object. (A 429 is refused before processing, so any method can retry it.)
+func replayable(method string) bool { return method != http.MethodPost }
+
+func unknownOutcome(err error) error {
+	return fmt.Errorf("request failed and was not retried, because Iru may have already applied it; "+
+		"check the tenant before applying again: %w", err)
+}
+
 func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out interface{}) error {
 	url := c.baseURL + path
 
@@ -105,15 +115,29 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
+			if !replayable(method) {
+				return unknownOutcome(err)
+			}
 			lastErr = err
 			continue // network error — retry
 		}
 
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			err = fmt.Errorf("reading response (status %d): %w", resp.StatusCode, err)
+			if !replayable(method) {
+				return unknownOutcome(err)
+			}
+			lastErr = err
+			continue // truncated response — retry
+		}
 
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			lastErr = &APIError{StatusCode: resp.StatusCode, Body: string(respBody)}
+			if resp.StatusCode != http.StatusTooManyRequests && !replayable(method) {
+				return unknownOutcome(lastErr)
+			}
 			if ra := resp.Header.Get("Retry-After"); ra != "" {
 				if secs, perr := strconv.Atoi(ra); perr == nil {
 					select {
