@@ -1,0 +1,249 @@
+package provider
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	"github.com/dmcphearson/terraform-provider-iru/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+var (
+	_ resource.Resource                   = &libraryItemResource{}
+	_ resource.ResourceWithConfigure      = &libraryItemResource{}
+	_ resource.ResourceWithIdentity       = &libraryItemResource{}
+	_ resource.ResourceWithImportState    = &libraryItemResource{}
+	_ resource.ResourceWithModifyPlan     = &libraryItemResource{}
+	_ resource.ResourceWithValidateConfig = &libraryItemResource{}
+)
+
+func NewLibraryItemResource() resource.Resource { return &libraryItemResource{} }
+
+// libraryItemResource manages any library item type of API v2 that has no resource
+// of its own.
+type libraryItemResource struct {
+	client *client.Client
+}
+
+func (r *libraryItemResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_library_item"
+}
+
+func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manages a library item of any type that Iru API v2 can manage, such as an Auto App, " +
+			"FileVault or Passport. Custom apps, profiles and scripts have their own resources.\n\n" +
+			"~> **Destroying this resource deletes the item from Iru.** Set `prevent_destroy` on imported items.\n\n" +
+			"This resource uses Iru API v2, which Iru labels Preview, so it may change.\n\n" +
+			"Only what you write is managed. A field left out of `configuration`, `self_service` or `liftoff` keeps " +
+			"its value in Iru and shows no difference, and removing an attribute only stops managing it. Iru checks " +
+			"the fields at apply, not at plan.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Unique identifier of the library item.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"type": schema.StringAttribute{
+				Required: true,
+				MarkdownDescription: "Type of the item as named by the Iru API, such as `auto_app` or `filevault`. " +
+					"Changing it replaces the item. A `legacy_passcode` item can be imported but not created.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"name": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Name of the item. Not allowed together with `catalog_entry_id`, because the " +
+					"catalog sets the name; it is then null. Use `label` there.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"is_active": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "Whether the item is active.",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"install_on_device_families": schema.SetAttribute{
+				Optional:            true,
+				Computed:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Device families the item is installed on, such as `mac`.",
+				PlanModifiers:       []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+			},
+			"catalog_entry_id": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "ID of the catalog entry that the item installs, such as the app of an Auto App. " +
+					"Changing it replaces the item.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
+			},
+			"label": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Label that tells apart items of the same catalog entry.",
+			},
+			"icon_id": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "ID of the icon of the item.",
+			},
+			"configuration": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "Settings of the item as a JSON object, written with `jsonencode` and the field " +
+					"names of the Iru API. Secrets are refused here and go in `configuration_wo`.",
+				PlanModifiers: []planmodifier.String{keepEquivalentJSON{}},
+			},
+			"self_service": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "Self Service settings as a JSON object, written with `jsonencode`. " +
+					"`jsonencode(null)` takes the item out of Self Service.",
+				PlanModifiers: []planmodifier.String{keepEquivalentJSON{}},
+			},
+			"liftoff": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "Liftoff settings as a JSON object, written with `jsonencode`. " +
+					"`jsonencode(null)` takes the item out of Liftoff.",
+				PlanModifiers: []planmodifier.String{keepEquivalentJSON{}},
+			},
+			"configuration_wo": schema.StringAttribute{
+				Optional:  true,
+				WriteOnly: true,
+				MarkdownDescription: "The secret fields of `configuration` as a JSON object, written with `jsonencode`. " +
+					"They are merged into `configuration` when sent and never stored in state. Objects merge by key. " +
+					"Arrays of objects merge by position and must have the same length. Put only secrets here, and set " +
+					"`configuration_wo_version`. Requires Terraform 1.11 or later.",
+			},
+			"configuration_wo_version": schema.Int64Attribute{
+				Optional: true,
+				MarkdownDescription: "Version of `configuration_wo`. The secrets are sent on create and whenever this " +
+					"number changes, so change it to send new ones.",
+			},
+		},
+	}
+}
+
+func (r *libraryItemResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	c, ok := req.ProviderData.(*client.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected provider data",
+			fmt.Sprintf("expected *client.Client, got %T", req.ProviderData))
+		return
+	}
+	r.client = c
+}
+
+func (r *libraryItemResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan, config libraryItemModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(config.check()...)
+	resp.Diagnostics.Append(checkCreatable(config.Type)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	in, diags := plan.createInput(ctx, config.ConfigurationWO)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	item, err := r.client.CreateLibraryItem(ctx, in)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating library item", redactSecrets(err.Error(), config.ConfigurationWO))
+		return
+	}
+	// The item exists from here on, so its ID is saved before anything can fail.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), item.ID)...)
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, types.StringValue(item.ID))...)
+	resp.Diagnostics.Append(plan.settle(item)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *libraryItemResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state libraryItemModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// Set first: the framework wants an identity even when the resource is gone.
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, state.ID)...)
+	item, err := r.client.GetLibraryItem(ctx, state.ID.ValueString())
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading library item", err.Error())
+		return
+	}
+	current, diags := state.refresh(item)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &current)...)
+}
+
+func (r *libraryItemResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state, config libraryItemModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(config.check()...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	in, diags := plan.changesFrom(ctx, state, config.ConfigurationWO)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	item, err := r.update(ctx, state.ID.ValueString(), in)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating library item", redactSecrets(err.Error(), config.ConfigurationWO))
+		return
+	}
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, state.ID)...)
+	resp.Diagnostics.Append(plan.settle(item)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// update sends the changes, or only reads the item when there are none.
+func (r *libraryItemResource) update(ctx context.Context, id string, changes client.LibraryItemInput) (*client.LibraryItem, error) {
+	if reflect.ValueOf(changes).IsZero() {
+		return r.client.GetLibraryItem(ctx, id)
+	}
+	return r.client.UpdateLibraryItem(ctx, id, changes)
+}
+
+func (r *libraryItemResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var id types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("id"), &id)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.client.DeleteLibraryItem(ctx, id.ValueString()); err != nil && !client.IsNotFound(err) {
+		resp.Diagnostics.AddError("Error deleting library item", err.Error())
+	}
+}
+
+func (r *libraryItemResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+func (r *libraryItemResource) IdentitySchema(ctx context.Context, req resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = idIdentitySchema()
+}

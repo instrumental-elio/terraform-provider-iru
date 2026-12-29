@@ -108,10 +108,12 @@ func (p localProvider) Configure(_ context.Context, _ provider.ConfigureRequest,
 	resp.ResourceData = p.client
 }
 
-// terraform sends the requests Terraform core would.
+// terraform sends the requests Terraform core would for one resource type.
 type terraform struct {
-	t      *testing.T
-	server tfprotov6.ProviderServer
+	t        *testing.T
+	server   tfprotov6.ProviderServer
+	typeName string
+	object   tftypes.Object
 }
 
 func newTerraform(t *testing.T, api http.Handler) terraform {
@@ -132,13 +134,14 @@ func newTerraform(t *testing.T, api http.Handler) terraform {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return terraform{t, server}
+	return terraform{t, server, assignmentMapType, assignmentMapObject}
 }
 
 func (tf terraform) validate(config tftypes.Value) []*tfprotov6.Diagnostic {
 	tf.t.Helper()
 	resp, err := tf.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
-		TypeName: assignmentMapType, Config: dynamic(tf.t, config),
+		TypeName: tf.typeName, Config: dynamic(tf.t, config),
+		ClientCapabilities: &tfprotov6.ValidateResourceConfigClientCapabilities{WriteOnlyAttributesAllowed: true},
 	})
 	if err != nil {
 		tf.t.Fatal(err)
@@ -148,37 +151,47 @@ func (tf terraform) validate(config tftypes.Value) []*tfprotov6.Diagnostic {
 
 func (tf terraform) plan(prior, config tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
+	return tf.planProposed(prior, config, config)
+}
+
+func (tf terraform) planProposed(prior, proposed, config tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
 	resp, err := tf.server.PlanResourceChange(context.Background(), &tfprotov6.PlanResourceChangeRequest{
-		TypeName: assignmentMapType, PriorState: dynamic(tf.t, prior),
-		ProposedNewState: dynamic(tf.t, config), Config: dynamic(tf.t, config),
+		TypeName: tf.typeName, PriorState: dynamic(tf.t, prior),
+		ProposedNewState: dynamic(tf.t, proposed), Config: dynamic(tf.t, config),
 	})
 	if err != nil {
 		tf.t.Fatal(err)
 	}
-	return static(tf.t, resp.PlannedState), resp.Diagnostics
+	return tf.static(resp.PlannedState), resp.Diagnostics
 }
 
 func (tf terraform) apply(prior, planned tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
+	return tf.applyConfig(prior, planned, planned)
+}
+
+func (tf terraform) applyConfig(prior, planned, config tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
 	resp, err := tf.server.ApplyResourceChange(context.Background(), &tfprotov6.ApplyResourceChangeRequest{
-		TypeName: assignmentMapType, PriorState: dynamic(tf.t, prior),
-		PlannedState: dynamic(tf.t, planned), Config: dynamic(tf.t, planned),
+		TypeName: tf.typeName, PriorState: dynamic(tf.t, prior),
+		PlannedState: dynamic(tf.t, planned), Config: dynamic(tf.t, config),
 	})
 	if err != nil {
 		tf.t.Fatal(err)
 	}
-	return static(tf.t, resp.NewState), resp.Diagnostics
+	return tf.static(resp.NewState), resp.Diagnostics
 }
 
 func (tf terraform) read(state tftypes.Value) (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
 	resp, err := tf.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
-		TypeName: assignmentMapType, CurrentState: dynamic(tf.t, state),
+		TypeName: tf.typeName, CurrentState: dynamic(tf.t, state),
 	})
 	if err != nil {
 		tf.t.Fatal(err)
 	}
-	return static(tf.t, resp.NewState), resp.Diagnostics
+	return tf.static(resp.NewState), resp.Diagnostics
 }
 
 func dynamic(t *testing.T, value tftypes.Value) *tfprotov6.DynamicValue {
@@ -190,14 +203,14 @@ func dynamic(t *testing.T, value tftypes.Value) *tfprotov6.DynamicValue {
 	return &out
 }
 
-func static(t *testing.T, value *tfprotov6.DynamicValue) tftypes.Value {
-	t.Helper()
+func (tf terraform) static(value *tfprotov6.DynamicValue) tftypes.Value {
+	tf.t.Helper()
 	if value == nil {
-		return noMap
+		return tftypes.NewValue(tf.object, nil)
 	}
-	out, err := value.Unmarshal(assignmentMapObject)
+	out, err := value.Unmarshal(tf.object)
 	if err != nil {
-		t.Fatal(err)
+		tf.t.Fatal(err)
 	}
 	return out
 }

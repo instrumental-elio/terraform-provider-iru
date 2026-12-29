@@ -125,6 +125,7 @@ func (p *iruProvider) Resources(ctx context.Context) []func() resource.Resource 
 		NewBlueprintRoutingResource,
 		NewDeviceResource,
 		NewDeviceNoteResource,
+		NewLibraryItemResource,
 	}
 }
 
