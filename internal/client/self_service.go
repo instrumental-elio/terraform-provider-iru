@@ -64,3 +64,39 @@ func (c *Client) UpdateSelfServiceCategory(ctx context.Context, id string, in Se
 func (c *Client) DeleteSelfServiceCategory(ctx context.Context, id string) error {
 	return c.DoJSON(ctx, http.MethodDelete, selfServiceCategoryPath(id), nil, nil)
 }
+
+// ReorderSelfServiceCategories replaces the display order. ids must hold every category
+// exactly once, with the built-in sections first.
+func (c *Client) ReorderSelfServiceCategories(ctx context.Context, ids []string) error {
+	return c.DoJSON(ctx, http.MethodPost, selfServiceCategoriesPath+"/reorder", map[string][]string{"ids": ids}, nil)
+}
+
+const selfServiceBrandingPath = "/api/v2/self-service/branding"
+
+// SelfServiceBranding is the one Self Service branding of the tenant, of API v2
+// (Preview). A field is nil when it is not set. The logos are IDs of uploads.
+type SelfServiceBranding struct {
+	Text       *string `json:"text"`
+	Subtext    *string `json:"subtext"`
+	LogoID     *string `json:"logo_id"`
+	DarkLogoID *string `json:"dark_logo_id"`
+}
+
+// SelfServiceBrandingInput omits nil fields. A field of `null` is sent as null, and
+// clears it.
+type SelfServiceBrandingInput struct {
+	Text       json.RawMessage `json:"text,omitempty"`
+	Subtext    json.RawMessage `json:"subtext,omitempty"`
+	LogoID     json.RawMessage `json:"logo_id,omitempty"`
+	DarkLogoID json.RawMessage `json:"dark_logo_id,omitempty"`
+}
+
+// GetSelfServiceBranding reads the branding.
+func (c *Client) GetSelfServiceBranding(ctx context.Context) (*SelfServiceBranding, error) {
+	return getV2[SelfServiceBranding](ctx, c, selfServiceBrandingPath)
+}
+
+// UpdateSelfServiceBranding changes the fields set in in and leaves the others as they are.
+func (c *Client) UpdateSelfServiceBranding(ctx context.Context, in SelfServiceBrandingInput) error {
+	return c.DoJSON(ctx, http.MethodPatch, selfServiceBrandingPath, in, nil)
+}

@@ -50,6 +50,10 @@ func (s *categoryServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveAll(w, r, body)
 		return
 	}
+	if r.URL.Path == categoriesPath+"/reorder" {
+		s.reorder(w, body)
+		return
+	}
 	// Iru finds a category by its ID in any spelling.
 	id := strings.TrimPrefix(r.URL.Path, categoriesPath+"/")
 	i := slices.IndexFunc(s.categories, func(c client.SelfServiceCategory) bool { return strings.EqualFold(c.ID, id) })
@@ -73,6 +77,28 @@ func (s *categoryServer) serveAll(w http.ResponseWriter, r *http.Request, body [
 	s.categories = append(s.categories, category(fmt.Sprintf("c%d", s.created), ""))
 	s.change(len(s.categories)-1, body)
 	answerData(w, s.at(len(s.categories)-1))
+}
+
+// reorder refuses, as Iru does, an order that does not have every category exactly once
+// with the built-in sections first.
+func (s *categoryServer) reorder(w http.ResponseWriter, body []byte) {
+	var order struct{ IDs []string }
+	_ = json.Unmarshal(body, &order)
+	var sorted []client.SelfServiceCategory
+	for i, id := range order.IDs {
+		at := slices.IndexFunc(s.categories, func(c client.SelfServiceCategory) bool { return c.ID == id })
+		if at < 0 || slices.Contains(order.IDs[:i], id) || i < 2 && !s.categories[at].BuiltIn() {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		sorted = append(sorted, s.categories[at])
+	}
+	if len(sorted) != len(s.categories) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	s.categories = sorted
+	answerData(w, sorted)
 }
 
 func (s *categoryServer) serveOne(w http.ResponseWriter, r *http.Request, i int, body []byte) {
@@ -111,6 +137,10 @@ func postCategory(body string) itemRequest {
 }
 func patchCategory(id, body string) itemRequest {
 	return itemRequest{"PATCH", categoriesPath + "/" + id, body}
+}
+func reorderCategories(ids ...string) itemRequest {
+	body, _ := json.Marshal(map[string][]string{"ids": ids})
+	return itemRequest{"POST", categoriesPath + "/reorder", string(body)}
 }
 func deleteCategory(id string) itemRequest {
 	return itemRequest{"DELETE", categoriesPath + "/" + id, ""}

@@ -97,10 +97,8 @@ func (r *blueprintRoutingResource) Configure(ctx context.Context, req resource.C
 }
 
 func (r *blueprintRoutingResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	resp.Diagnostics.AddError("iru_blueprint_routing must be imported",
-		"Every tenant has one Blueprint Routing setting. Import it instead, with an import block or "+
-			"`terraform import iru_blueprint_routing.<name> "+blueprintRoutingID+"`, so the current "+
-			"enrollment code is never overwritten by accident.")
+	blueprintRoutingSetting.refuseCreate(&resp.Diagnostics,
+		"the current enrollment code is never overwritten by accident")
 }
 
 func (r *blueprintRoutingResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

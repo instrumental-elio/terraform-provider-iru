@@ -177,8 +177,31 @@ From the published OpenAPI document, not verified live except where marked.
 - GET list, in display order: `id`, `slug`, `name`, `icon`, `description`,
   `position`. The built-in sections have the `slug` `recommended` or `all`; it
   is null for the others. Those have the same `id` as in v1 (verified live).
-- The API can also create, change, delete and reorder categories. The provider
-  only reads them.
+- POST `{name, description}`, and GET, PATCH and DELETE `/{id}`. In a PATCH, a
+  field left out stays and a null `description` clears it. `name` has 1 to 255
+  characters.
+- `icon` cannot be set: POST gives the default one, and PATCH cannot change it.
+- DELETE answers 409 for a built-in section, and while library items use the
+  category.
+- POST `/reorder` `{ids}` replaces the whole order and answers the categories in
+  their new order. `ids` must have every category exactly once, with
+  `recommended` and `all` at the positions 0 and 1.
+
+## Self Service branding — /api/v2/self-service/branding (Preview)
+
+From the published OpenAPI document, not verified live.
+
+- One per tenant. GET and PATCH: `text`, `subtext`, `logo_id`, `dark_logo_id`,
+  each null when it is not set. In a PATCH, a field left out stays and a null
+  clears it.
+- `text` has 1 to 30 characters and `subtext` 1 to 64. GET may return a longer
+  one that was saved earlier.
+- `logo_id` takes an upload of the `file_type` `self_service_branding_logo`, and
+  `dark_logo_id` one of `self_service_branding_dark_logo`. PNG only, at most
+  4 MB; a square one is recommended.
+- `dark_logo_id` needs `logo_id`. One PATCH can set or clear both. Without a
+  dark logo, dark mode shows the logo.
+- What Iru does with the file of a logo that was replaced is unknown.
 
 ## Devices — /api/v1/devices (reads and notes verified live; device PATCH not)
 

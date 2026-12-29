@@ -43,7 +43,7 @@ func TestGetResourceIdentitySchemas(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		t.Errorf("diagnostic: %s: %s", d.Summary, d.Detail)
 	}
-	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_blueprint_assignment_map", "iru_in_house_app", "iru_library_item", "iru_self_service_category", "iru_upload"}
+	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_blueprint_assignment_map", "iru_in_house_app", "iru_library_item", "iru_self_service_branding", "iru_self_service_category", "iru_self_service_category_order", "iru_upload"}
 	for _, name := range want {
 		if _, ok := resp.IdentitySchemas[name]; !ok {
 			t.Errorf("%s has no identity schema", name)
@@ -67,6 +67,8 @@ func TestImportState_ByIdentity(t *testing.T) {
 		{NewBlueprintAssignmentMapResource, "blueprint_id"},
 		{NewLibraryItemResource, "id"},
 		{NewSelfServiceCategoryResource, "id"},
+		{NewSelfServiceCategoryOrderResource, "id"},
+		{NewSelfServiceBrandingResource, "id"},
 	} {
 		r := tc.newRes()
 		state, ident := emptyStateAndIdentity(t, r)

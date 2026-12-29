@@ -36,3 +36,11 @@ func NewSelfServiceCategoryListResource() list.ListResource {
 		},
 	}
 }
+
+// NewSelfServiceCategoryOrderListResource lists the one order of the custom categories.
+func NewSelfServiceCategoryOrderListResource() list.ListResource {
+	return categoryOrderSetting.listResource()
+}
+
+// NewSelfServiceBrandingListResource lists the one Self Service branding.
+func NewSelfServiceBrandingListResource() list.ListResource { return brandingSetting.listResource() }

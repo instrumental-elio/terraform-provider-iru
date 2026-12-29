@@ -49,8 +49,9 @@ such as Auto Apps and FileVault.
 
 Each list resource takes an optional filter: `name` for most types, `type` for
 `iru_library_item`, `blueprint_id` for `iru_blueprint_assignment` and
-`iru_device`, and `device_id` for `iru_device_note`. `iru_blueprint_routing`
-needs none.
+`iru_device`, and `device_id` for `iru_device_note`. `iru_blueprint_routing`,
+`iru_self_service_category_order` and `iru_self_service_branding` need none:
+every tenant has one of each.
 
 ## 2. Generate config
 
@@ -124,6 +125,8 @@ Generated config is a starting point. Before planning:
 - **`iru_device`:** devices can only be imported, never created, and destroying
   one only removes it from state. Remove `tags`, `user_id` or `asset_tag` from
   the generated config if you don't want Terraform to manage them.
+- **`iru_self_service_category_order` and `iru_self_service_branding`:** see
+  [Adopt Self Service](#adopt-self-service).
 - Replace the IDs in references with resource references, for example
   `blueprint_id = iru_blueprint.core.id`, so Terraform orders changes correctly.
 
@@ -135,6 +138,117 @@ terraform plan
 
 The plan should show imports and few or no changes. Apply it, then remove the
 import blocks.
+
+## Adopt Self Service
+
+Three resources manage Self Service: `iru_self_service_category` for each custom
+category, `iru_self_service_category_order` for their order, and
+`iru_self_service_branding` for the texts and logos. The order and the branding
+always exist, so they can only be imported.
+
+1. Put the three lists in the query file, then
+   [generate the config](#2-generate-config):
+
+   ```terraform
+   list "iru_self_service_category" "all" {
+     provider         = iru
+     include_resource = true
+     limit            = 1000
+   }
+
+   list "iru_self_service_category_order" "this" {
+     provider         = iru
+     include_resource = true
+   }
+
+   list "iru_self_service_branding" "this" {
+     provider         = iru
+     include_resource = true
+   }
+   ```
+
+   Without `terraform query`, write the resources and these import blocks. The
+   `iru_self_service_categories` data source finds the IDs of the categories.
+
+   ```terraform
+   import {
+     to = iru_self_service_category.developer_tools
+     id = "00000000-0000-0000-0000-000000000000"
+   }
+
+   import {
+     to = iru_self_service_category_order.this
+     id = "self_service_category_order"
+   }
+
+   import {
+     to = iru_self_service_branding.this
+     id = "self_service_branding"
+   }
+   ```
+
+2. First check the categories. The built-in sections cannot be managed, so they
+   are not listed.
+
+3. Then replace the literal IDs in `category_ids` of the order with references,
+   such as `iru_self_service_category.developer_tools.id`, and keep their order.
+   Terraform then creates a new category before it puts it in the order.
+
+4. Last, check the branding. An attribute that is null or left out is cleared in
+   Iru, so keep every text and logo that you want. Iru can hold a longer text
+   than it accepts now: shorten a `text` of more than 30 characters and a
+   `subtext` of more than 64, which the plan then shows as a change.
+
+5. Run `terraform plan`. Apart from texts that you shortened, it must show only
+   imports: nothing to add, to change or to destroy. **If it wants to create a
+   category, stop: its import block is missing**, and applying would create a
+   second one. Apply it, and the next plan must be empty.
+
+Know these before you change something:
+
+- **A deleted category loses its icon.** The API cannot set icons, so a category
+  that is deleted and created again gets the default one. Change its name and
+  description in place instead, and use a `moved` block to give the resource
+  another address. A `prevent_destroy` guards against an accident.
+- Iru refuses to delete a category while library items use it.
+- To add a category, add its ID to `category_ids` too. An apply puts a category
+  that is not listed after the others, and the next plan shows it as a
+  difference. The same goes for one that somebody creates in the Iru console.
+- Destroying the order or the branding only removes it from the state.
+
+### Upload the logos
+
+The two logos have different file types, so each one needs its own `iru_upload`,
+even if both use the same file:
+
+```terraform
+resource "iru_upload" "logo" {
+  file_type = "self_service_branding_logo"
+  source    = "${path.module}/logo.png"
+}
+
+resource "iru_upload" "dark_logo" {
+  file_type = "self_service_branding_dark_logo"
+  source    = "${path.module}/logo-dark.png"
+}
+
+resource "iru_self_service_branding" "this" {
+  text         = "Example Corp"
+  subtext      = "Apps and tools for work"
+  logo_id      = iru_upload.logo.id
+  dark_logo_id = iru_upload.dark_logo.id
+}
+```
+
+- A logo must be a PNG of at most 4 MB, and Iru recommends a square one. The
+  provider does not check the file.
+- `dark_logo_id` needs `logo_id`. Without a dark logo, dark mode shows the logo.
+- An imported branding has the literal IDs of its logos. Keep them until you have
+  new files.
+- When a file changes, it is uploaded again and the branding is updated in place.
+- **Not confirmed on a real tenant:** changing the order and the branding, and
+  what Iru does with the file of a logo that was replaced. The API is a Preview,
+  and the provider follows its published description.
 
 ## Upload an installer and an icon
 

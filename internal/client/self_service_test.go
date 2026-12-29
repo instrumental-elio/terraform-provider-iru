@@ -80,3 +80,27 @@ func TestSelfServiceCategory_V2CreatedWithoutID(t *testing.T) {
 		}
 	}
 }
+
+func TestReorderSelfServiceCategories(t *testing.T) {
+	c := answers{`POST /api/v2/self-service/categories/reorder {"ids":["c1","c2"]}`: `{"data":[` + toolsJSON + `]}`}.client(t)
+	if err := c.ReorderSelfServiceCategories(context.Background(), []string{"c1", "c2"}); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestSelfServiceBranding(t *testing.T) {
+	const answer = `{"data":{"text":"Acme","subtext":null,"logo_id":"u1","dark_logo_id":null}}`
+	c := answers{
+		`GET /api/v2/self-service/branding`:                                  answer,
+		`PATCH /api/v2/self-service/branding {"text":"Acme","subtext":null}`: answer,
+	}.client(t)
+	got, err := c.GetSelfServiceBranding(context.Background())
+	want := SelfServiceBranding{Text: pointerTo("Acme"), LogoID: pointerTo("u1")}
+	if err != nil || !reflect.DeepEqual(*got, want) {
+		t.Errorf("read %+v, %v, want %+v", got, err, want)
+	}
+	in := SelfServiceBrandingInput{Text: json.RawMessage(`"Acme"`), Subtext: json.RawMessage(`null`)}
+	if err := c.UpdateSelfServiceBranding(context.Background(), in); err != nil {
+		t.Error(err)
+	}
+}

@@ -100,10 +100,11 @@ the
 API v2 is a **Preview**, so Iru may change it.
 
 - **API v2:** `iru_blueprint_assignment_map`, `iru_custom_app`,
-  `iru_custom_profile`, `iru_custom_script`, `iru_library_item`, `iru_tag` and
-  `iru_upload`, and the data sources `iru_custom_profiles`,
-  `iru_custom_scripts`, `iru_library_items`, `iru_self_service_categories` and
-  `iru_tags`.
+  `iru_custom_profile`, `iru_custom_script`, `iru_library_item`,
+  `iru_self_service_branding`, `iru_self_service_category`,
+  `iru_self_service_category_order`, `iru_tag` and `iru_upload`, and the data
+  sources `iru_custom_profiles`, `iru_custom_scripts`, `iru_library_items`,
+  `iru_self_service_categories` and `iru_tags`.
 - **API v1:** `iru_blueprint`, `iru_blueprint_assignment`,
   `iru_blueprint_routing`, `iru_device`, `iru_device_note` and
   `iru_in_house_app`, and the other data sources. V2 has no equivalent, or lacks
@@ -160,6 +161,9 @@ Iru API tokens are scoped per endpoint, and a missing permission shows up as a
 | [`iru_tag`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/tag) | resource | Tags (Iru API v2, Preview) |
 | [`iru_upload`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/upload) | resource | Uploads an installer, icon or image for other resources to use (Iru API v2, Preview) |
 | [`iru_library_item`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/library_item) | resource | Any other library item, such as an Auto App, FileVault or Passport, with its secrets kept out of state (Iru API v2, Preview; destroy deletes the item) |
+| [`iru_self_service_category`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category) | resource | Custom Self Service categories; the API cannot set their icon (Iru API v2, Preview) |
+| [`iru_self_service_category_order`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_category_order) | resource | The display order of the custom Self Service categories (Iru API v2, Preview; import only, destroy leaves the order as is) |
+| [`iru_self_service_branding`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/self_service_branding) | resource | The header texts and logos of Self Service (Iru API v2, Preview; import only, destroy leaves the branding as is) |
 | [`iru_blueprints`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprints) | data source | List blueprints, optionally by name |
 | [`iru_blueprint_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_library_items) | data source | Library items assigned to a blueprint, including ones assigned outside Terraform |
 | [`iru_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/library_items) | data source | Look up library items of any type (Iru API v2, Preview) |
@@ -191,6 +195,11 @@ Blueprint assignments import as `blueprint_id:library_item_id`, plus
 `:assignment_node_id` on map blueprints that use conditional logic. Assignment
 maps import by the blueprint ID.
 
+Three resources manage a setting that every tenant has once. They can only be
+imported, by a fixed ID: `iru_blueprint_routing` by `blueprint_routing`,
+`iru_self_service_category_order` by `self_service_category_order` and
+`iru_self_service_branding` by `self_service_branding`.
+
 To adopt a whole tenant at once, every resource except `iru_upload` has a list
 resource for `terraform query` (Terraform 1.14 or later), which writes the
 import blocks and config for you. See the
@@ -210,6 +219,9 @@ The Iru API enforces these. The provider checks the first three at plan time.
 - `iru_library_item`: a wrong field in `configuration` is refused only at apply,
   because the API has no dry run for library items. Items whose configuration
   the API does not return cannot be managed with it.
+- The API cannot set the icon of a Self Service category. A category that is
+  deleted and created again gets the default icon.
+- Iru refuses to delete a Self Service category while library items use it.
 - Only active library items can be assigned to a blueprint.
 - Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
 
