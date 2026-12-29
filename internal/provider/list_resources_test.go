@@ -19,13 +19,14 @@ import (
 // assigned items.
 func fakeTenant(t *testing.T) *client.Client {
 	t.Helper()
+	helloScript := scriptJSON(smallConfiguration, `,"id":"s1","name":"Hello"`)
 	pages := map[string]string{
 		"/api/v1/devices":                          `[{"device_id":"d1","device_name":"Mac","serial_number":"C02","user":"","tags":["eng"]}]`,
 		"/api/v1/blueprint-routing/":               `{"enrollment_code":{"code":"123456","is_active":true}}`,
 		"/api/v1/devices/d1/notes":                 `[{"note_id":"n1","content":"<p>Loaner</p>","author":"Admin"}]`,
 		"/api/v1/tags":                             `{"count":1,"results":[{"id":"t1","name":"Eng"}]}`,
-		"/api/v1/library/custom-scripts":           `{"count":1,"results":[{"id":"s1","name":"Hello"}]}`,
-		"/api/v1/library/custom-scripts/s1":        `{"id":"s1","name":"Hello","execution_frequency":"once","script":"echo hi","active":true}`,
+		"/api/v2/library-items":                    `{"data":[` + helloScript + `]}`,
+		"/api/v2/library-items/s1":                 `{"data":` + helloScript + `}`,
 		"/api/v1/library/custom-profiles":          `{"count":1,"results":[{"id":"p1","name":"Wifi"}]}`,
 		"/api/v1/library/custom-profiles/p1":       `{"id":"p1","name":"Wifi","profile":"<plist/>","active":true,"runs_on_mac":true}`,
 		"/api/v1/library/custom-apps":              `{"count":1,"results":[{"id":"a1","name":"Tool"}]}`,

@@ -37,7 +37,7 @@ data "iru_custom_scripts" "hello" {
 
 Read-Only:
 
-- `active` (Boolean) Whether the script is active.
 - `execution_frequency` (String) How often the script runs.
 - `id` (String) Library item ID.
+- `is_active` (Boolean) Whether the script is active.
 - `name` (String) Script name.

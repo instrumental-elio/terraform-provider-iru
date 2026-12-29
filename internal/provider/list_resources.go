@@ -38,27 +38,7 @@ func NewTagListResource() list.ListResource {
 }
 
 func NewCustomScriptListResource() list.ListResource {
-	return &iruListResource{
-		typeName: "custom_script", filterAttr: "name", filterDesc: nameFilterDesc("custom scripts"),
-		entries: func(ctx context.Context, c *client.Client, filter string) ([]listEntry, error) {
-			items, err := c.ListCustomScripts(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return byID(items, filter,
-				func(s client.CustomScript) string { return s.Name },
-				func(s client.CustomScript) string { return s.ID },
-				func(ctx context.Context, id string) (any, error) {
-					out, err := c.GetCustomScript(ctx, id)
-					if err != nil {
-						return nil, err
-					}
-					var m customScriptModel
-					applyCustomScriptResponse(&m, out, customScriptModel{})
-					return &m, nil
-				}), nil
-		},
-	}
+	return newTypedItemListResource[customScriptModel]()
 }
 
 func NewCustomProfileListResource() list.ListResource {

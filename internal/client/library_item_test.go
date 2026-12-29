@@ -31,10 +31,10 @@ func TestLibraryItemRequests(t *testing.T) {
 
 	_, err := c.CreateLibraryItem(ctx, LibraryItemInput{Type: "auto_app", Name: &name, IsActive: &active,
 		InstallOnDeviceFamilies: []string{"mac"}, CatalogReference: &CatalogReference{EntryID: "e-1"},
-		Label: &name, IconID: &name, Configuration: json.RawMessage(`{"v":26.10}`),
+		Label: &name, IconID: json.RawMessage(`null`), Configuration: json.RawMessage(`{"v":26.10}`),
 		SelfService: json.RawMessage(`null`), Liftoff: json.RawMessage(`{}`)})
 	wantBody := `{"type":"auto_app","name":"n","is_active":false,"install_on_device_families":["mac"],` +
-		`"catalog_reference":{"entry_id":"e-1"},"label":"n","icon_id":"n","configuration":{"v":26.10},` +
+		`"catalog_reference":{"entry_id":"e-1"},"label":"n","icon_id":null,"configuration":{"v":26.10},` +
 		`"self_service":null,"liftoff":{}}`
 	if err != nil || method != http.MethodPost || path != "/api/v2/library-items" || body != wantBody {
 		t.Errorf("create: %v, %s %s %s", err, method, path, body)

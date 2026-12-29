@@ -53,20 +53,31 @@ func (a attrs) with(changes attrs) attrs {
 	return out
 }
 
-func (a attrs) value() tftypes.Value {
-	values := map[string]tftypes.Value{}
-	for name, attributeType := range libraryItemObject.AttributeTypes {
-		value := a[name]
-		if families, ok := value.([]string); ok {
-			elements := []tftypes.Value{}
-			for _, family := range families {
-				elements = append(elements, tftypes.NewValue(tftypes.String, family))
-			}
-			value = elements
+func (a attrs) value() tftypes.Value { return a.valueOf(libraryItemObject) }
+
+// valueOf returns a as a value of object. A nested attrs is a nested object.
+func (a attrs) valueOf(object tftypes.Object) tftypes.Value {
+	for name := range a {
+		if object.AttributeTypes[name] == nil {
+			panic("no attribute " + name)
 		}
-		values[name] = tftypes.NewValue(attributeType, value)
 	}
-	return tftypes.NewValue(libraryItemObject, values)
+	values := map[string]tftypes.Value{}
+	for name, attributeType := range object.AttributeTypes {
+		switch value := a[name].(type) {
+		case attrs:
+			values[name] = value.valueOf(attributeType.(tftypes.Object))
+		case []string:
+			elements := []tftypes.Value{}
+			for _, element := range value {
+				elements = append(elements, tftypes.NewValue(tftypes.String, element))
+			}
+			values[name] = tftypes.NewValue(attributeType, elements)
+		default:
+			values[name] = tftypes.NewValue(attributeType, value)
+		}
+	}
+	return tftypes.NewValue(object, values)
 }
 
 // itemRequest is a request without its host. body is "" for GET and DELETE.
@@ -200,7 +211,7 @@ func (tf itemTerraform) read(state attrs) (tftypes.Value, []*tfprotov6.Diagnosti
 }
 
 // importItem imports item i1 and reads it, as Terraform does.
-func (tf itemTerraform) importItem() (tftypes.Value, []*tfprotov6.Diagnostic) {
+func (tf terraform) importItem() (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
 	resp, err := tf.server.ImportResourceState(context.Background(), &tfprotov6.ImportResourceStateRequest{
 		TypeName: tf.typeName, ID: "i1",
@@ -212,7 +223,7 @@ func (tf itemTerraform) importItem() (tftypes.Value, []*tfprotov6.Diagnostic) {
 	if len(resp.ImportedResources) != 1 {
 		tf.t.Fatalf("imported %d resources", len(resp.ImportedResources))
 	}
-	return tf.terraform.read(tf.static(resp.ImportedResources[0].State))
+	return tf.read(tf.static(resp.ImportedResources[0].State))
 }
 
 func expectNoSecret(t *testing.T, state tftypes.Value, diags []*tfprotov6.Diagnostic, secrets ...string) {

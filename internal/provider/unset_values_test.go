@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -48,7 +47,7 @@ func capture(t *testing.T, response string) (*client.Client, *sentRequest) {
 	return client.New(srv.URL, "test-token", "test"), sent
 }
 
-func runUpdate(t *testing.T, r resource.Resource, planned map[string]any) tfsdk.State {
+func runUpdate(t *testing.T, r resource.Resource, planned map[string]any) {
 	t.Helper()
 	ctx := context.Background()
 	state, identity := emptyStateAndIdentity(t, r)
@@ -62,7 +61,6 @@ func runUpdate(t *testing.T, r resource.Resource, planned map[string]any) tfsdk.
 	if resp.Diagnostics.HasError() {
 		t.Fatal(resp.Diagnostics)
 	}
-	return resp.State
 }
 
 func TestCustomProfileUpdate_OmitsUnsetFlags(t *testing.T) {
@@ -92,87 +90,6 @@ func TestCustomProfileFlags_KeepStateInPlan(t *testing.T) {
 		if len(resp.Schema.Attributes[name].(schema.BoolAttribute).PlanModifiers) == 0 {
 			t.Errorf("%s would plan as (known after apply) on every update", name)
 		}
-	}
-}
-
-func scriptPlan(overrides map[string]any) map[string]any {
-	plan := map[string]any{
-		"id": "1", "name": "s", "execution_frequency": "once", "script": "echo hi",
-		"remediation_script":       types.StringUnknown(),
-		"active":                   types.BoolUnknown(),
-		"restart":                  types.BoolUnknown(),
-		"show_in_self_service":     types.BoolUnknown(),
-		"self_service_category_id": types.StringUnknown(),
-		"self_service_recommended": types.BoolUnknown(),
-	}
-	for name, value := range overrides {
-		plan[name] = value
-	}
-	return plan
-}
-
-func sentJSON(t *testing.T, sent *sentRequest) map[string]any {
-	t.Helper()
-	var body map[string]any
-	if err := json.Unmarshal([]byte(sent.body), &body); err != nil {
-		t.Fatal(err)
-	}
-	return body
-}
-
-func TestCustomScriptUpdate_OmitsUnsetValues(t *testing.T) {
-	c, sent := capture(t, `{"id":"1","name":"s","active":true}`)
-	runUpdate(t, &customScriptResource{client: c}, scriptPlan(nil))
-	body := sentJSON(t, sent)
-	for _, name := range []string{
-		"remediation_script", "active", "restart", "show_in_self_service",
-		"self_service_category_id", "self_service_recommended",
-	} {
-		if v, ok := body[name]; ok {
-			t.Errorf("%s = %v was sent although unset", name, v)
-		}
-	}
-}
-
-func TestCustomScriptUpdate_ClearsRemediation(t *testing.T) {
-	c, sent := capture(t, `{"id":"1","name":"s","remediation_script":""}`)
-	runUpdate(t, &customScriptResource{client: c}, scriptPlan(map[string]any{"remediation_script": ""}))
-	if v, ok := sentJSON(t, sent)["remediation_script"]; !ok || v != "" {
-		t.Errorf("remediation_script = %v (sent: %t), want \"\" to be sent", v, ok)
-	}
-}
-
-func TestCustomScriptUpdate_Recommended(t *testing.T) {
-	cases := []struct {
-		name        string
-		selfService bool
-		want        any
-	}{
-		{"turned off while in Self Service", true, false},
-		{"not sent outside Self Service, where the API rejects it", false, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			c, sent := capture(t, `{"id":"1","name":"s"}`)
-			runUpdate(t, &customScriptResource{client: c}, scriptPlan(map[string]any{
-				"show_in_self_service": tc.selfService, "self_service_recommended": false,
-			}))
-			if got := sentJSON(t, sent)["self_service_recommended"]; got != tc.want {
-				t.Errorf("self_service_recommended = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// The API strips the trailing newline; state must keep the configured value or
-// Terraform fails with "inconsistent result after apply".
-func TestCustomScriptUpdate_KeepsRemediationTrailingNewline(t *testing.T) {
-	c, _ := capture(t, `{"id":"1","name":"s","remediation_script":"exit 0"}`)
-	state := runUpdate(t, &customScriptResource{client: c}, scriptPlan(map[string]any{"remediation_script": "exit 0\n"}))
-	var got types.String
-	state.GetAttribute(context.Background(), path.Root("remediation_script"), &got)
-	if got.ValueString() != "exit 0\n" {
-		t.Errorf("remediation_script = %q, want the configured value", got.ValueString())
 	}
 }
 

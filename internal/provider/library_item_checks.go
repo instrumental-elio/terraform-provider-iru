@@ -23,7 +23,7 @@ func hasOwnResource(itemType string) (resourceName string, ok bool) {
 	resourceName, ok = map[string]string{
 		"custom_app":     "iru_custom_app",
 		"custom_profile": "iru_custom_profile",
-		"custom_script":  "iru_custom_script",
+		customScriptItem: "iru_custom_script",
 	}[itemType]
 	return resourceName, ok
 }

@@ -222,7 +222,7 @@ func (r *libraryItemResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	item, err := r.update(ctx, state.ID.ValueString(), in)
+	item, err := updateLibraryItem(ctx, r.client, state.ID.ValueString(), in)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating library item", redactSecrets(err.Error(), config.ConfigurationWO))
 		return
@@ -232,12 +232,12 @@ func (r *libraryItemResource) Update(ctx context.Context, req resource.UpdateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// update sends the changes, or only reads the item when there are none.
-func (r *libraryItemResource) update(ctx context.Context, id string, changes client.LibraryItemInput) (*client.LibraryItem, error) {
+// updateLibraryItem sends the changes, or only reads the item when there are none.
+func updateLibraryItem(ctx context.Context, c *client.Client, id string, changes client.LibraryItemInput) (*client.LibraryItem, error) {
 	if reflect.ValueOf(changes).IsZero() {
-		return r.client.GetLibraryItem(ctx, id)
+		return c.GetLibraryItem(ctx, id)
 	}
-	return r.client.UpdateLibraryItem(ctx, id, changes)
+	return c.UpdateLibraryItem(ctx, id, changes)
 }
 
 func (r *libraryItemResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

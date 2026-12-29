@@ -52,7 +52,7 @@ func libraryItemFromAPI(item *client.LibraryItem) (libraryItemModel, diag.Diagno
 	if item.Manageable() {
 		configuration, err := client.StripReadOnly(item.Type, item.Configuration)
 		if err != nil {
-			diags.AddAttributeError(path.Root("configuration"), "Unexpected response from Iru", err.Error())
+			diags.AddAttributeError(path.Root("configuration"), unexpectedResponse, err.Error())
 		}
 		m.Configuration = types.StringValue(string(configuration))
 	}
@@ -74,7 +74,7 @@ func objectFromAPI(name string, raw json.RawMessage, diags *diag.Diagnostics) ty
 	}
 	object, err := client.MergeJSON(raw, nil)
 	if err != nil {
-		diags.AddAttributeError(path.Root(name), "Unexpected response from Iru", err.Error())
+		diags.AddAttributeError(path.Root(name), unexpectedResponse, err.Error())
 		return types.StringNull()
 	}
 	return types.StringValue(string(object))
@@ -217,7 +217,7 @@ func (m *libraryItemModel) changesFrom(ctx context.Context, prior libraryItemMod
 		in.Label = m.Label.ValueStringPointer()
 	}
 	if changed(m.IconID, prior.IconID) {
-		in.IconID = m.IconID.ValueStringPointer()
+		in.IconID = rawString(m.IconID)
 	}
 	in.SelfService = changedJSON(m.SelfService, prior.SelfService)
 	in.Liftoff = changedJSON(m.Liftoff, prior.Liftoff)

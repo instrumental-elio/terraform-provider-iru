@@ -7,6 +7,7 @@ import (
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -32,7 +33,7 @@ type customScriptSummaryModel struct {
 	ID                 types.String `tfsdk:"id"`
 	Name               types.String `tfsdk:"name"`
 	ExecutionFrequency types.String `tfsdk:"execution_frequency"`
-	Active             types.Bool   `tfsdk:"active"`
+	IsActive           types.Bool   `tfsdk:"is_active"`
 }
 
 func (d *customScriptsDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -55,7 +56,7 @@ func (d *customScriptsDataSource) Schema(ctx context.Context, req datasource.Sch
 						"id":                  schema.StringAttribute{Computed: true, MarkdownDescription: "Library item ID."},
 						"name":                schema.StringAttribute{Computed: true, MarkdownDescription: "Script name."},
 						"execution_frequency": schema.StringAttribute{Computed: true, MarkdownDescription: "How often the script runs."},
-						"active":              schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the script is active."},
+						"is_active":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the script is active."},
 					},
 				},
 			},
@@ -83,7 +84,7 @@ func (d *customScriptsDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
-	items, err := d.client.ListCustomScripts(ctx)
+	items, err := d.client.ListLibraryItems(ctx, customScriptItem)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading custom scripts", err.Error())
 		return
@@ -91,17 +92,28 @@ func (d *customScriptsDataSource) Read(ctx context.Context, req datasource.ReadR
 
 	filter := config.Name.ValueString()
 	config.Results = make([]customScriptSummaryModel, 0, len(items))
-	for _, c := range items {
-		if filter != "" && c.Name != filter {
+	for _, item := range items {
+		if filter != "" && item.Name != filter {
 			continue
 		}
-		config.Results = append(config.Results, customScriptSummaryModel{
-			ID:                 types.StringValue(c.ID),
-			Name:               types.StringValue(c.Name),
-			ExecutionFrequency: types.StringValue(c.ExecutionFrequency),
-			Active:             types.BoolValue(c.Active),
-		})
+		summary, diags := summarizeCustomScript(ctx, &item)
+		resp.Diagnostics.Append(diags...)
+		config.Results = append(config.Results, summary)
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
+}
+
+func summarizeCustomScript(ctx context.Context, item *client.LibraryItem) (customScriptSummaryModel, diag.Diagnostics) {
+	var script customScriptModel
+	var diags diag.Diagnostics
+	if item.Manageable() {
+		diags = script.load(ctx, item)
+	}
+	return customScriptSummaryModel{
+		ID:                 types.StringValue(item.ID),
+		Name:               types.StringValue(item.Name),
+		ExecutionFrequency: script.ExecutionFrequency,
+		IsActive:           types.BoolValue(item.IsActive),
+	}, diags
 }

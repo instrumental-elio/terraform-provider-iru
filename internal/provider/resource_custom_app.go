@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -407,4 +408,8 @@ func preserveScript(prior types.String, server string) types.String {
 		return prior
 	}
 	return types.StringValue(server)
+}
+
+func trimTrailing(s string) string {
+	return strings.TrimRight(s, "\n\r\t ")
 }

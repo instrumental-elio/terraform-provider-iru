@@ -45,7 +45,7 @@ type LibraryItemInput struct {
 	InstallOnDeviceFamilies []string          `json:"install_on_device_families,omitzero"`
 	CatalogReference        *CatalogReference `json:"catalog_reference,omitempty"`
 	Label                   *string           `json:"label,omitempty"`
-	IconID                  *string           `json:"icon_id,omitempty"`
+	IconID                  json.RawMessage   `json:"icon_id,omitempty"`
 	Configuration           json.RawMessage   `json:"configuration,omitempty"`
 	SelfService             json.RawMessage   `json:"self_service,omitempty"`
 	Liftoff                 json.RawMessage   `json:"liftoff,omitempty"`

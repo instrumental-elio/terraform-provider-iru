@@ -3,12 +3,21 @@
 page_title: "iru_custom_script Resource - iru"
 subcategory: ""
 description: |-
-  Manages an Iru Custom Script library item.
+  Manages an Iru Custom Script, which runs on Macs.
+  This resource uses Iru API v2, which Iru labels Preview, so it may change.
+  The whole item is declared here. An attribute left out has its default, so removing one clears it in Iru, and a value set in the Iru console shows as a difference.
+  A state written for API v1, with attributes such as script, cannot be read. Remove the resource from the state with terraform state rm and import it again.
 ---
 
 # iru_custom_script (Resource)
 
-Manages an Iru Custom Script library item.
+Manages an Iru Custom Script, which runs on Macs.
+
+This resource uses Iru API v2, which Iru labels Preview, so it may change.
+
+The whole item is declared here. An attribute left out has its default, so removing one clears it in Iru, and a value set in the Iru console shows as a difference.
+
+A state written for API v1, with attributes such as `script`, cannot be read. Remove the resource from the state with `terraform state rm` and import it again.
 
 ## Example Usage
 
@@ -16,8 +25,45 @@ Manages an Iru Custom Script library item.
 resource "iru_custom_script" "hello" {
   name                = "Hello World"
   execution_frequency = "once"
-  script              = file("${path.module}/hello.sh")
-  active              = true
+  audit_script        = file("${path.module}/hello.sh")
+}
+
+# A script that users run from Self Service.
+data "iru_self_service_categories" "utilities" {
+  name = "Utilities"
+}
+
+resource "iru_upload" "reset_icon" {
+  file_type = "self_service_icon"
+  source    = "${path.module}/reset-icon.png"
+}
+
+resource "iru_custom_script" "reset_printing" {
+  name                = "Reset printing"
+  execution_frequency = "self_service_only"
+  audit_script        = file("${path.module}/reset-printing.sh")
+
+  self_service = {
+    category_id         = one(data.iru_self_service_categories.utilities.results).id
+    display_name        = "Reset printing"
+    short_description   = "Removes every printer and starts over."
+    icon_id             = iru_upload.reset_icon.id
+    action_button_label = "Reset"
+
+    long_description = {
+      text         = "Your printers are removed. Add them again afterwards."
+      require_read = true
+    }
+
+    information_link = {
+      label = "Printing help"
+      url   = "https://help.example.com/printing"
+    }
+  }
+
+  liftoff = {
+    mode = "after_liftoff"
+  }
 }
 ```
 
@@ -26,22 +72,71 @@ resource "iru_custom_script" "hello" {
 
 ### Required
 
-- `execution_frequency` (String) How often the script runs. One of `once`, `every_15_min`, `every_day`, `no_enforcement`.
-- `name` (String) Name of the custom script.
-- `script` (String) The script body.
+- `audit_script` (String) The script, which runs as root. An exit code other than 0 runs `remediation_script`, or raises an alert if there is none. Leading and trailing whitespace is ignored in comparisons.
+- `execution_frequency` (String) How often the script runs: `once`, `every_15_minutes`, `daily` or `self_service_only`. The last one runs it only from Self Service and needs `self_service`.
+- `name` (String) Name of the item, 256 characters at most.
 
 ### Optional
 
-- `active` (Boolean) Whether the script is active. Defaults to the server value.
-- `remediation_script` (String) Optional remediation script body. The API returns an empty string when unset; leaving this unconfigured adopts that value.
-- `restart` (Boolean) Whether to restart after running.
-- `self_service_category_id` (String) Self Service category ID (from the `iru_self_service_categories` data source). Write-only in the API: it is accepted on write but not returned, so the configured value is preserved in state.
-- `self_service_recommended` (Boolean) Whether the script is marked recommended in Self Service. Write-only in the API (see `self_service_category_id`).
-- `show_in_self_service` (Boolean) Whether the script is offered in Self Service.
+- `icon_id` (String) Icon of the item in the library: the ID of an `iru_upload` with `file_type` `library_item_icon`, a PNG or JPEG. When the item is replaced, Iru may delete the file of its icon, and the next plan then uploads it again.
+- `is_active` (Boolean) Whether the item is active. Defaults to `true`.
+- `liftoff` (Attributes) What Liftoff does with the item while it sets up a device. Without it, the item is installed or run during Liftoff and shown under its own name. (see [below for nested schema](#nestedatt--liftoff))
+- `remediation_script` (String) Script that runs when `audit_script` fails. Leading and trailing whitespace is ignored in comparisons.
+- `restart_after_execution` (Boolean) Whether the Mac restarts after the script succeeds. Defaults to `false`.
+- `self_service` (Attributes) How Self Service offers the item. Without it, the item is not in Self Service. (see [below for nested schema](#nestedatt--self_service))
 
 ### Read-Only
 
-- `id` (String) Unique identifier of the custom script.
+- `id` (String) Unique identifier of the library item.
+
+<a id="nestedatt--liftoff"></a>
+### Nested Schema for `liftoff`
+
+Required:
+
+- `mode` (String) `during_liftoff` installs or runs the item during Liftoff and shows it, `during_liftoff_hidden` does so without showing it, and `after_liftoff` waits until Liftoff ends.
+
+Optional:
+
+- `friendly_name` (String) Name shown in Liftoff instead of the name of the item, 255 characters at most. Only with the mode `during_liftoff`.
+
+
+<a id="nestedatt--self_service"></a>
+### Nested Schema for `self_service`
+
+Required:
+
+- `category_id` (String) ID of the category, from the `iru_self_service_categories` data source.
+
+Optional:
+
+- `action_button_label` (String) Label of the button, such as `Install` or `Run`, 12 characters at most.
+- `display_name` (String) Name shown instead of the name of the item, 30 characters at most.
+- `icon_id` (String) ID of an `iru_upload` with `file_type` `self_service_icon`, a PNG or JPEG. Without it, Self Service shows the icon of the item.
+- `information_link` (Attributes) Link to help or documentation on the page of the item. (see [below for nested schema](#nestedatt--self_service--information_link))
+- `is_recommended` (Boolean) Whether the item is highlighted as recommended. Defaults to `false`.
+- `long_description` (Attributes) Text on the page of the item. (see [below for nested schema](#nestedatt--self_service--long_description))
+- `short_description` (String) Text shown under the name, 170 characters at most.
+
+<a id="nestedatt--self_service--information_link"></a>
+### Nested Schema for `self_service.information_link`
+
+Required:
+
+- `label` (String) Text of the link, 32 characters at most.
+- `url` (String) Destination of the link. Iru refuses the scheme `javascript`.
+
+
+<a id="nestedatt--self_service--long_description"></a>
+### Nested Schema for `self_service.long_description`
+
+Required:
+
+- `text` (String) The text, 4000 characters at most.
+
+Optional:
+
+- `require_read` (Boolean) Whether users must read the text first. Defaults to `false`.
 
 ## Import
 
