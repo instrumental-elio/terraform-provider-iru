@@ -3,21 +3,39 @@
 page_title: "iru_custom_profile Resource - iru"
 subcategory: ""
 description: |-
-  Manages an Iru Custom Profile (.mobileconfig) library item.
+  Manages an Iru Custom Profile, a configuration profile (.mobileconfig).
+  This resource uses Iru API v2, which Iru labels Preview, so it may change.
+  ~> The content of the profile is stored in the Terraform state as plain text. A profile can contain passwords, such as the one of a Wi-Fi network, so protect the state and the plan files.
+  The whole item is declared here. An attribute left out has its default, and a value changed in the Iru console, including the content of the profile, shows as a difference.
+  A state written for API v1, with attributes such as profile_file, cannot be read. Remove the resource from the state with terraform state rm and import it again.
 ---
 
 # iru_custom_profile (Resource)
 
-Manages an Iru Custom Profile (.mobileconfig) library item.
+Manages an Iru Custom Profile, a configuration profile (`.mobileconfig`).
+
+This resource uses Iru API v2, which Iru labels Preview, so it may change.
+
+~> **The content of the profile is stored in the Terraform state as plain text.** A profile can contain passwords, such as the one of a Wi-Fi network, so protect the state and the plan files.
+
+The whole item is declared here. An attribute left out has its default, and a value changed in the Iru console, including the content of the profile, shows as a difference.
+
+A state written for API v1, with attributes such as `profile_file`, cannot be read. Remove the resource from the state with `terraform state rm` and import it again.
 
 ## Example Usage
 
 ```terraform
 resource "iru_custom_profile" "wifi" {
-  name         = "Corp Wi-Fi"
-  profile_file = file("${path.module}/corp-wifi.mobileconfig")
-  active       = true
-  runs_on_mac  = true
+  name                       = "Corp Wi-Fi"
+  install_on_device_families = ["mac", "iphone", "ipad", "vision"]
+  mobileconfig               = file("${path.module}/corp-wifi.mobileconfig")
+}
+
+# A signed or binary profile is not text, so it is read in base64.
+resource "iru_custom_profile" "vpn" {
+  name                       = "Corp VPN"
+  install_on_device_families = ["mac"]
+  mobileconfig_base64        = filebase64("${path.module}/corp-vpn-signed.mobileconfig")
 }
 ```
 
@@ -26,20 +44,18 @@ resource "iru_custom_profile" "wifi" {
 
 ### Required
 
-- `name` (String) Name of the custom profile.
-- `profile_file` (String) The .mobileconfig XML content (typically `file("...")`). The API does not return this field on read, so it is tracked from configuration only.
+- `install_on_device_families` (Set of String) Device families that get the profile, at least one of `mac`, `iphone`, `ipad`, `tv` and `vision`.
+- `name` (String) Name of the item, 256 characters at most.
 
 ### Optional
 
-- `active` (Boolean) Whether the profile is active.
-- `runs_on_ipad` (Boolean) Install on iPad devices.
-- `runs_on_iphone` (Boolean) Install on iPhone devices.
-- `runs_on_mac` (Boolean) Install on macOS devices.
-- `runs_on_tv` (Boolean) Install on Apple TV devices.
+- `is_active` (Boolean) Whether the item is active. Defaults to `true`.
+- `mobileconfig` (String) The profile as text, usually `file("wifi.mobileconfig")`. Set exactly one of `mobileconfig` and `mobileconfig_base64`. An import sets this one, unless Terraform cannot hold the file unchanged as text.
+- `mobileconfig_base64` (String) The profile in base64, usually `filebase64("signed.mobileconfig")`. Use it for a signed or binary profile, which is not text.
 
 ### Read-Only
 
-- `id` (String) Unique identifier of the custom profile.
+- `id` (String) Unique identifier of the library item.
 
 ## Import
 

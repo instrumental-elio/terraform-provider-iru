@@ -229,15 +229,19 @@ func TestCustomScript_Missing(t *testing.T) {
 	expectValue(t, state, tf.value(nil))
 }
 
-// A state of the API v1 resource is refused instead of being misread.
-func TestCustomScript_OldStateFails(t *testing.T) {
-	tf := customScriptType.terraform(t, &itemServer{})
-	resp, err := tf.server.UpgradeResourceState(context.Background(), &tfprotov6.UpgradeResourceStateRequest{
-		TypeName: tf.typeName, Version: 0,
-		RawState: &tfprotov6.RawState{JSON: []byte(`{"id":"i1","name":"Lock","script":"echo hi","active":true}`)},
-	})
-	if err != nil {
-		t.Fatal(err)
+// A state of an API v1 resource is refused instead of being misread.
+func TestTypedItems_OldStateFails(t *testing.T) {
+	for resource, state := range map[typedResource]string{
+		customScriptType:  `{"id":"i1","name":"Lock","script":"echo hi","active":true}`,
+		customProfileType: `{"id":"i1","name":"Lock","profile_file":"<plist/>","active":true}`,
+	} {
+		tf := resource.terraform(t, &itemServer{})
+		resp, err := tf.server.UpgradeResourceState(context.Background(), &tfprotov6.UpgradeResourceStateRequest{
+			TypeName: tf.typeName, Version: 0, RawState: &tfprotov6.RawState{JSON: []byte(state)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectDiagnostic(t, resp.Diagnostics, isError, "Unable to Upgrade Resource State")
 	}
-	expectDiagnostic(t, resp.Diagnostics, isError, "Unable to Upgrade Resource State")
 }

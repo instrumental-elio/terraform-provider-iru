@@ -20,29 +20,34 @@ import (
 func fakeTenant(t *testing.T) *client.Client {
 	t.Helper()
 	helloScript := scriptJSON(smallConfiguration, `,"id":"s1","name":"Hello"`)
+	wifiProfile := profileJSON("<plist/>", `["mac"]`, `,"id":"p1","name":"Wifi"`)
 	pages := map[string]string{
-		"/api/v1/devices":                          `[{"device_id":"d1","device_name":"Mac","serial_number":"C02","user":"","tags":["eng"]}]`,
-		"/api/v1/blueprint-routing/":               `{"enrollment_code":{"code":"123456","is_active":true}}`,
-		"/api/v1/devices/d1/notes":                 `[{"note_id":"n1","content":"<p>Loaner</p>","author":"Admin"}]`,
-		"/api/v1/tags":                             `{"count":1,"results":[{"id":"t1","name":"Eng"}]}`,
-		"/api/v2/library-items":                    `{"data":[` + helloScript + `]}`,
-		"/api/v2/library-items/s1":                 `{"data":` + helloScript + `}`,
-		"/api/v1/library/custom-profiles":          `{"count":1,"results":[{"id":"p1","name":"Wifi"}]}`,
-		"/api/v1/library/custom-profiles/p1":       `{"id":"p1","name":"Wifi","profile":"<plist/>","active":true,"runs_on_mac":true}`,
-		"/api/v1/library/custom-apps":              `{"count":1,"results":[{"id":"a1","name":"Tool"}]}`,
-		"/api/v1/library/custom-apps/a1":           `{"id":"a1","name":"Tool","file_key":"k1","install_type":"zip","install_enforcement":"install_once","active":true}`,
-		"/api/v1/library/ipa-apps":                 `{"count":1,"results":[{"id":"i1","name":"Field"}]}`,
-		"/api/v1/library/ipa-apps/i1":              `{"id":"i1","name":"Field","file_key":"k2","active":true,"runs_on_iphone":true}`,
-		"/api/v1/blueprints":                       `{"count":2,"results":[{"id":"b1","name":"Core","type":"map"},{"id":"b2","name":"Lab","type":"map"}]}`,
-		"/api/v1/blueprints/b1":                    `{"id":"b1","name":"Core","type":"map","enrollment_code":{"code":"123","is_active":false}}`,
-		"/api/v1/blueprints/b2":                    `{"id":"b2","name":"Lab","type":"map"}`,
-		"/api/v1/blueprints/b1/list-library-items": `{"count":1,"results":[{"id":"s1","name":"Hello"}]}`,
-		"/api/v1/blueprints/b2/list-library-items": `{"count":0,"results":[]}`,
+		"/api/v1/devices":                           `[{"device_id":"d1","device_name":"Mac","serial_number":"C02","user":"","tags":["eng"]}]`,
+		"/api/v1/blueprint-routing/":                `{"enrollment_code":{"code":"123456","is_active":true}}`,
+		"/api/v1/devices/d1/notes":                  `[{"note_id":"n1","content":"<p>Loaner</p>","author":"Admin"}]`,
+		"/api/v1/tags":                              `{"count":1,"results":[{"id":"t1","name":"Eng"}]}`,
+		"/api/v2/library-items?type=custom_script":  `{"data":[` + helloScript + `]}`,
+		"/api/v2/library-items/s1":                  `{"data":` + helloScript + `}`,
+		"/api/v2/library-items?type=custom_profile": `{"data":[` + wifiProfile + `]}`,
+		"/api/v2/library-items/p1":                  `{"data":` + wifiProfile + `}`,
+		"/api/v1/library/custom-apps":               `{"count":1,"results":[{"id":"a1","name":"Tool"}]}`,
+		"/api/v1/library/custom-apps/a1":            `{"id":"a1","name":"Tool","file_key":"k1","install_type":"zip","install_enforcement":"install_once","active":true}`,
+		"/api/v1/library/ipa-apps":                  `{"count":1,"results":[{"id":"i1","name":"Field"}]}`,
+		"/api/v1/library/ipa-apps/i1":               `{"id":"i1","name":"Field","file_key":"k2","active":true,"runs_on_iphone":true}`,
+		"/api/v1/blueprints":                        `{"count":2,"results":[{"id":"b1","name":"Core","type":"map"},{"id":"b2","name":"Lab","type":"map"}]}`,
+		"/api/v1/blueprints/b1":                     `{"id":"b1","name":"Core","type":"map","enrollment_code":{"code":"123","is_active":false}}`,
+		"/api/v1/blueprints/b2":                     `{"id":"b2","name":"Lab","type":"map"}`,
+		"/api/v1/blueprints/b1/list-library-items":  `{"count":1,"results":[{"id":"s1","name":"Hello"}]}`,
+		"/api/v1/blueprints/b2/list-library-items":  `{"count":0,"results":[]}`,
 		"/api/v2/blueprints": `{"data":[{"id":"b1","name":"Mapped","assignment_map":` +
 			mapInIru(macRuleInIru(`["s1"]`), `["p1"]`) + `},{"id":"b2","name":"Classic","assignment_map":null}]}`,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, ok := pages[r.URL.Path]
+		page := r.URL.Path
+		if itemType := r.URL.Query().Get("type"); itemType != "" {
+			page += "?type=" + itemType
+		}
+		body, ok := pages[page]
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -180,14 +185,13 @@ func TestListResources_Blueprints(t *testing.T) {
 	}
 }
 
-// Profiles need profile_file in generated config, so the listed resource carries
-// the profile Iru holds.
-func TestListResources_ProfileCarriesProfileFile(t *testing.T) {
+// The generated config needs the content of the profile.
+func TestListResources_ProfileCarriesContent(t *testing.T) {
 	r := runList(t, NewCustomProfileListResource, nil)[0]
-	var pf types.String
-	r.Resource.GetAttribute(context.Background(), path.Root("profile_file"), &pf)
-	if pf.ValueString() != "<plist/>" {
-		t.Errorf("profile_file = %q, want <plist/>", pf.ValueString())
+	var content types.String
+	r.Resource.GetAttribute(context.Background(), path.Root("mobileconfig"), &content)
+	if content.ValueString() != "<plist/>" {
+		t.Errorf("mobileconfig = %q, want <plist/>", content.ValueString())
 	}
 }
 

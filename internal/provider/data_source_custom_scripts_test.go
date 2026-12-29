@@ -8,20 +8,21 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// listScripts serves three scripts, and records what was listed in query.
-func listScripts(t *testing.T, query *string) *httptest.Server {
+// listItems serves a page of items, and records what was listed in query.
+func listItems(t *testing.T, items string, query *string) *httptest.Server {
 	t.Helper()
-	old := scriptJSON(`{"execution_frequency":null,"audit_script":"a"}`, `,"id":"i2","name":"Old","is_active":false`)
-	opaque := scriptJSON(`null`, `,"id":"i3","name":"Opaque"`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*query = r.URL.Path + "?type=" + r.URL.Query().Get("type")
-		_, _ = w.Write([]byte(`{"data":[` + scriptJSON(smallConfiguration, ``) + `,` + old + `,` + opaque + `]}`))
+		_, _ = w.Write([]byte(`{"data":[` + items + `]}`))
 	}))
 	t.Cleanup(srv.Close)
 	return srv
 }
 
 func TestCustomScriptsDataSource(t *testing.T) {
+	items := scriptJSON(smallConfiguration, ``) + `,` +
+		scriptJSON(`{"execution_frequency":null,"audit_script":"a"}`, `,"id":"i2","name":"Old","is_active":false`) + `,` +
+		scriptJSON(`null`, `,"id":"i3","name":"Opaque"`)
 	want := map[string]attrs{
 		"Lock":   {"id": "i1", "name": "Lock", "execution_frequency": "once", "is_active": true},
 		"Old":    {"id": "i2", "name": "Old", "is_active": false},
@@ -34,7 +35,7 @@ func TestCustomScriptsDataSource(t *testing.T) {
 			if filter != "" {
 				filters["name"] = filter
 			}
-			state, ok := readDataSource(t, NewCustomScriptsDataSource(), listScripts(t, &query), filters)
+			state, ok := readDataSource(t, NewCustomScriptsDataSource(), listItems(t, items, &query), filters)
 			if !ok {
 				t.Fatal("read failed")
 			}

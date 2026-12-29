@@ -42,29 +42,7 @@ func NewCustomScriptListResource() list.ListResource {
 }
 
 func NewCustomProfileListResource() list.ListResource {
-	return &iruListResource{
-		typeName: "custom_profile", filterAttr: "name", filterDesc: nameFilterDesc("custom profiles"),
-		entries: func(ctx context.Context, c *client.Client, filter string) ([]listEntry, error) {
-			items, err := c.ListCustomProfiles(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return byID(items, filter,
-				func(p client.CustomProfile) string { return p.Name },
-				func(p client.CustomProfile) string { return p.ID },
-				func(ctx context.Context, id string) (any, error) {
-					out, err := c.GetCustomProfile(ctx, id)
-					if err != nil {
-						return nil, err
-					}
-					var m customProfileModel
-					applyProfileResponse(&m, out)
-					// Generated config needs profile_file; use the profile Iru holds.
-					m.ProfileFile = types.StringValue(out.Profile)
-					return &m, nil
-				}), nil
-		},
-	}
+	return newTypedItemListResource[customProfileModel]()
 }
 
 func NewCustomAppListResource() list.ListResource {

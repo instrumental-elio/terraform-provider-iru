@@ -37,7 +37,8 @@ data "iru_custom_profiles" "wifi" {
 
 Read-Only:
 
-- `active` (Boolean) Whether the profile is active.
 - `id` (String) Library item ID.
-- `mdm_identifier` (String) MDM payload identifier.
+- `install_on_device_families` (Set of String) Device families that get the profile.
+- `is_active` (Boolean) Whether the profile is active.
 - `name` (String) Profile name.
+- `payload_identifier` (String) Payload identifier of the profile on devices. Null when Iru has not derived it.

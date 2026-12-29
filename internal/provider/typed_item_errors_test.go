@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -57,6 +58,53 @@ func TestCustomScript_ErrorAtScriptHidesDetail(t *testing.T) {
 				expectNoSecret(t, tf.value(nil), diags, "part")
 			})
 		}
+	}
+}
+
+// A profile may hold passwords, and Iru gets it in base64.
+func TestCustomProfile_ErrorHidesContent(t *testing.T) {
+	const signed = "0\x82\xff<key>hunter2</key>"
+	for name, tc := range map[string]struct {
+		form          attrs
+		quoted, plain string
+	}{
+		"text":                   {nil, "<plist>é &amp; b</plist>", "hunter2"},
+		"text, in base64":        {nil, encoded(profileText), encoded(profileText)},
+		"base64":                 {asBase64(signed), encoded(signed), encoded(signed)},
+		"base64, decoded":        {asBase64(signed), signed, "hunter2"},
+		"wrapped base64, joined": {attrs{"mobileconfig": nil, "mobileconfig_base64": "YWJj\nZGVm\n"}, "YWJjZGVm", "YWJjZGVm"},
+	} {
+		detail, _ := json.Marshal("bad '" + tc.quoted + "'")
+		for body, format := range map[string]string{
+			"problem": `{"errors":[{"detail":` + string(detail) + `,"pointer":"/configuration"}]}`,
+			"other":   `refused: ` + tc.quoted + ` '`,
+		} {
+			t.Run(name+", "+body, func(t *testing.T) {
+				tf := customProfileType.terraform(t, refuseAll(format))
+				state, config := textProfileState.with(tc.form), textProfile.with(tc.form)
+				other := asBase64("other")
+				got := tf.operations(state, config.with(attrs{"name": "New"}))
+				_, got["replaced content"] = tf.apply(state, config.with(other))
+				for operation, diags := range got {
+					expectDiagnostic(t, diags, isError, "(sensitive)")
+					expectNoSecret(t, tf.value(nil), diags, tc.quoted, tc.plain)
+					if t.Failed() {
+						t.Fatal(operation)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCustomProfile_ErrorAtContentHidesDetail(t *testing.T) {
+	tf := customProfileType.terraform(t, refuseAll(
+		`{"errors":[{"detail":"no payload in '<plist>'","pointer":"/configuration/mobileconfig"}]}`))
+	for operation, diags := range tf.operations(textProfileState, textProfile.with(attrs{"name": "New"})) {
+		t.Run(operation, func(t *testing.T) {
+			expectDiagnostic(t, diags, isError, "status=400: details hidden (/configuration/mobileconfig)")
+			expectNoSecret(t, tf.value(nil), diags, "plist")
+		})
 	}
 }
 

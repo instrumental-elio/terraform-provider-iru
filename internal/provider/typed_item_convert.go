@@ -120,7 +120,7 @@ func inputDifference(want, got client.LibraryItemInput) (string, error) {
 }
 
 // bodyFields are the API fields that hold a body: a script or a profile.
-var bodyFields = []string{"audit_script", "remediation_script"}
+var bodyFields = []string{"audit_script", "remediation_script", "mobileconfig"}
 
 // atBody reports whether pointer, a JSON Pointer, is at or inside a body.
 func atBody(pointer string) bool {

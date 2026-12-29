@@ -2,11 +2,13 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -29,10 +31,11 @@ type customProfilesModel struct {
 }
 
 type customProfileSummaryModel struct {
-	ID            types.String `tfsdk:"id"`
-	Name          types.String `tfsdk:"name"`
-	MDMIdentifier types.String `tfsdk:"mdm_identifier"`
-	Active        types.Bool   `tfsdk:"active"`
+	ID                      types.String `tfsdk:"id"`
+	Name                    types.String `tfsdk:"name"`
+	PayloadIdentifier       types.String `tfsdk:"payload_identifier"`
+	InstallOnDeviceFamilies types.Set    `tfsdk:"install_on_device_families"`
+	IsActive                types.Bool   `tfsdk:"is_active"`
 }
 
 func (d *customProfilesDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -52,10 +55,11 @@ func (d *customProfilesDataSource) Schema(ctx context.Context, req datasource.Sc
 				MarkdownDescription: "Matching custom profiles.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"id":             schema.StringAttribute{Computed: true, MarkdownDescription: "Library item ID."},
-						"name":           schema.StringAttribute{Computed: true, MarkdownDescription: "Profile name."},
-						"mdm_identifier": schema.StringAttribute{Computed: true, MarkdownDescription: "MDM payload identifier."},
-						"active":         schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the profile is active."},
+						"id":                         schema.StringAttribute{Computed: true, MarkdownDescription: "Library item ID."},
+						"name":                       schema.StringAttribute{Computed: true, MarkdownDescription: "Profile name."},
+						"payload_identifier":         schema.StringAttribute{Computed: true, MarkdownDescription: "Payload identifier of the profile on devices. Null when Iru has not derived it."},
+						"install_on_device_families": schema.SetAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Device families that get the profile."},
+						"is_active":                  schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the profile is active."},
 					},
 				},
 			},
@@ -83,7 +87,7 @@ func (d *customProfilesDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 
-	items, err := d.client.ListCustomProfiles(ctx)
+	items, err := d.client.ListLibraryItems(ctx, customProfileItem)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading custom profiles", err.Error())
 		return
@@ -91,17 +95,33 @@ func (d *customProfilesDataSource) Read(ctx context.Context, req datasource.Read
 
 	filter := config.Name.ValueString()
 	config.Results = make([]customProfileSummaryModel, 0, len(items))
-	for _, c := range items {
-		if filter != "" && c.Name != filter {
+	for _, item := range items {
+		if filter != "" && item.Name != filter {
 			continue
 		}
-		config.Results = append(config.Results, customProfileSummaryModel{
-			ID:            types.StringValue(c.ID),
-			Name:          types.StringValue(c.Name),
-			MDMIdentifier: types.StringValue(c.MDMIdentifier),
-			Active:        types.BoolValue(c.Active),
-		})
+		summary, diags := summarizeCustomProfile(&item)
+		resp.Diagnostics.Append(diags...)
+		config.Results = append(config.Results, summary)
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
+}
+
+func summarizeCustomProfile(item *client.LibraryItem) (customProfileSummaryModel, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var configuration struct {
+		PayloadIdentifier *string `json:"payload_identifier"`
+	}
+	if item.Manageable() {
+		if err := json.Unmarshal(item.Configuration, &configuration); err != nil {
+			diags.AddError(unexpectedResponse, err.Error())
+		}
+	}
+	return customProfileSummaryModel{
+		ID:                      types.StringValue(item.ID),
+		Name:                    types.StringValue(item.Name),
+		PayloadIdentifier:       types.StringPointerValue(configuration.PayloadIdentifier),
+		InstallOnDeviceFamilies: stringSet(item.InstallOnDeviceFamilies),
+		IsActive:                types.BoolValue(item.IsActive),
+	}, diags
 }

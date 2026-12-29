@@ -2,15 +2,17 @@ package provider
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
+	"slices"
 
 	"github.com/dmcphearson/terraform-provider-iru/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -21,190 +23,100 @@ var (
 	_ resource.ResourceWithIdentity    = &customProfileResource{}
 )
 
+const customProfileItem = "custom_profile"
+
 func NewCustomProfileResource() resource.Resource { return &customProfileResource{} }
 
 type customProfileResource struct {
-	client *client.Client
+	typedItemResource[customProfileModel, *customProfileModel]
 }
 
 type customProfileModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	ProfileFile  types.String `tfsdk:"profile_file"`
-	Active       types.Bool   `tfsdk:"active"`
-	RunsOnMac    types.Bool   `tfsdk:"runs_on_mac"`
-	RunsOnIPhone types.Bool   `tfsdk:"runs_on_iphone"`
-	RunsOnIPad   types.Bool   `tfsdk:"runs_on_ipad"`
-	RunsOnTV     types.Bool   `tfsdk:"runs_on_tv"`
+	typedItem
+	profileContent
+	InstallOnDeviceFamilies types.Set `tfsdk:"install_on_device_families"`
 }
 
-func (r *customProfileResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_custom_profile"
+// customProfileConfiguration is the configuration of the item in the API, which holds the
+// file in base64.
+type customProfileConfiguration struct {
+	Mobileconfig []byte `json:"mobileconfig"`
 }
 
-func (r *customProfileResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *customProfileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an Iru Custom Profile (.mobileconfig) library item.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "Unique identifier of the custom profile.",
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		// Version 0 was the resource on API v1. There is no upgrade from it.
+		Version: 1,
+		MarkdownDescription: "Manages an Iru Custom Profile, a configuration profile (`.mobileconfig`).\n\n" +
+			"This resource uses Iru API v2, which Iru labels Preview, so it may change.\n\n" +
+			"~> **The content of the profile is stored in the Terraform state as plain text.** A profile can contain " +
+			"passwords, such as the one of a Wi-Fi network, so protect the state and the plan files.\n\n" +
+			"The whole item is declared here. An attribute left out has its default, and a value changed in the Iru " +
+			"console, including the content of the profile, shows as a difference.\n\n" +
+			"A state written for API v1, with attributes such as `profile_file`, cannot be read. Remove the resource " +
+			"from the state with `terraform state rm` and import it again.",
+		Attributes: typedItemAttributes(map[string]schema.Attribute{
+			"install_on_device_families": schema.SetAttribute{
+				Required:    true,
+				ElementType: types.StringType,
+				MarkdownDescription: "Device families that get the profile, at least one of `mac`, `iphone`, `ipad`, " +
+					"`tv` and `vision`.",
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+					setvalidator.ValueStringsAre(stringvalidator.OneOf("mac", "iphone", "ipad", "tv", "vision")),
+				},
 			},
-			"name": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "Name of the custom profile.",
+			"mobileconfig": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "The profile as text, usually `file(\"wifi.mobileconfig\")`. Set exactly one of " +
+					"`mobileconfig` and `mobileconfig_base64`. An import sets this one, unless Terraform cannot hold the " +
+					"file unchanged as text.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.ExactlyOneOf(path.MatchRoot("mobileconfig_base64")),
+				},
 			},
-			"profile_file": schema.StringAttribute{
-				Required: true,
-				MarkdownDescription: "The .mobileconfig XML content (typically `file(\"...\")`). " +
-					"The API does not return this field on read, so it is tracked from configuration only.",
+			"mobileconfig_base64": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "The profile in base64, usually `filebase64(\"signed.mobileconfig\")`. Use it for a " +
+					"signed or binary profile, which is not text.",
+				Validators: []validator.String{base64File{}},
 			},
-			"active": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Whether the profile is active.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"runs_on_mac": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Install on macOS devices.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"runs_on_iphone": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Install on iPhone devices.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"runs_on_ipad": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Install on iPad devices.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"runs_on_tv": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Install on Apple TV devices.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-		},
+		}),
 	}
 }
 
-func (r *customProfileResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	c, ok := req.ProviderData.(*client.Client)
-	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data",
-			fmt.Sprintf("expected *client.Client, got %T", req.ProviderData))
-		return
-	}
-	r.client = c
-}
+func (m *customProfileModel) itemType() string { return customProfileItem }
 
-func (r *customProfileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan customProfileModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	out, err := r.client.CreateCustomProfile(ctx, profileInput(plan, true))
+func (m *customProfileModel) input(ctx context.Context) (client.LibraryItemInput, diag.Diagnostics) {
+	var in client.LibraryItemInput
+	diags := m.InstallOnDeviceFamilies.ElementsAs(ctx, &in.InstallOnDeviceFamilies, false)
+	slices.Sort(in.InstallOnDeviceFamilies)
+	content, err := m.bytes()
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating custom profile", err.Error())
-		return
+		diags.AddAttributeError(path.Root("mobileconfig_base64"), "Invalid base64", err.Error())
 	}
-	applyProfileResponse(&plan, out)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, plan.ID)...)
-}
-
-func (r *customProfileResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state customProfileModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	out, err := r.client.GetCustomProfile(ctx, state.ID.ValueString())
+	configuration, err := json.Marshal(customProfileConfiguration{content})
 	if err != nil {
-		if client.IsNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading custom profile", err.Error())
-		return
+		diags.AddError("Error encoding custom profile", err.Error())
 	}
-	// profile_file is not returned by the API; keep the configured value as-is.
-	applyProfileResponse(&state, out)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, state.ID)...)
+	in.Configuration = configuration
+	return in, diags
 }
 
-func (r *customProfileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state customProfileModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
+func (m *customProfileModel) load(_ context.Context, item *client.LibraryItem) diag.Diagnostics {
+	var diags diag.Diagnostics
+	var configuration customProfileConfiguration
+	if err := json.Unmarshal(item.Configuration, &configuration); err != nil {
+		diags.AddError(unexpectedResponse, err.Error())
+	} else if len(configuration.Mobileconfig) == 0 {
+		diags.AddError(unexpectedResponse, "The custom profile came without its mobileconfig.")
 	}
-	// Only re-upload the file when the configured content changed.
-	includeFile := plan.ProfileFile.ValueString() != state.ProfileFile.ValueString()
-	out, err := r.client.UpdateCustomProfile(ctx, plan.ID.ValueString(), profileInput(plan, includeFile))
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating custom profile", err.Error())
-		return
-	}
-	applyProfileResponse(&plan, out)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, plan.ID)...)
+	m.InstallOnDeviceFamilies = stringSet(item.InstallOnDeviceFamilies)
+	m.profileContent = newProfileContent(configuration.Mobileconfig)
+	return diags
 }
 
-func (r *customProfileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state customProfileModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if err := r.client.DeleteCustomProfile(ctx, state.ID.ValueString()); err != nil {
-		if client.IsNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Error deleting custom profile", err.Error())
-	}
-}
-
-func (r *customProfileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
-}
-
-func (r *customProfileResource) IdentitySchema(ctx context.Context, req resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
-	resp.IdentitySchema = idIdentitySchema()
-}
-
-func profileInput(m customProfileModel, includeFile bool) client.CustomProfileInput {
-	return client.CustomProfileInput{
-		Name:         m.Name.ValueString(),
-		ProfileXML:   m.ProfileFile.ValueString(),
-		Active:       configuredBool(m.Active),
-		RunsOnMac:    configuredBool(m.RunsOnMac),
-		RunsOnIPhone: configuredBool(m.RunsOnIPhone),
-		RunsOnIPad:   configuredBool(m.RunsOnIPad),
-		RunsOnTV:     configuredBool(m.RunsOnTV),
-		IncludeFile:  includeFile,
-	}
-}
-
-func applyProfileResponse(dst *customProfileModel, out *client.CustomProfile) {
-	dst.ID = types.StringValue(out.ID)
-	dst.Name = types.StringValue(out.Name)
-	dst.Active = types.BoolValue(out.Active)
-	dst.RunsOnMac = types.BoolValue(out.RunsOnMac)
-	dst.RunsOnIPhone = types.BoolValue(out.RunsOnIPhone)
-	dst.RunsOnIPad = types.BoolValue(out.RunsOnIPad)
-	dst.RunsOnTV = types.BoolValue(out.RunsOnTV)
-	// dst.ProfileFile intentionally left untouched (not returned by API).
+func (m *customProfileModel) keepEquivalent(prior *customProfileModel) {
+	m.keepForm(prior.profileContent)
 }
