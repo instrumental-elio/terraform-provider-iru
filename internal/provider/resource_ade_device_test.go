@@ -153,7 +153,6 @@ func TestADEDevice_EnrolledRefusals(t *testing.T) {
 	expectDiagnostic(t, diags, isError, "iru_device")
 	expectValue(t, kept, tf.value(known))
 	api.expectRequests(t)
-
 }
 
 // Iru answers 409 when the device enrolled after the plan, but maybe for another reason.

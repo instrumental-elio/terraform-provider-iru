@@ -62,7 +62,7 @@ func (r *adeDeviceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"Devices come from Apple Business Manager, so this resource **cannot create them**: import one by its ADE " +
 			"device ID, which `iru_ade_devices` finds by serial number. **Destroy only removes the device from " +
 			"Terraform state**; nothing changes in Iru. If a device is gone from Iru, the plan shows it as one to add, and " +
-			"the apply fails: remove its block.\n\n" +
+			"the apply fails: remove its block, and its `import` block if it is still there.\n\n" +
 			"~> **Use it only until the device enrolls.** From then on Iru refuses changes through ADE, and " +
 			"`iru_device` manages the device. A plan then shows a warning and keeps the settings as they are in the " +
 			"state. If your configuration equals them, there is nothing to apply. **If it differs, the difference " +

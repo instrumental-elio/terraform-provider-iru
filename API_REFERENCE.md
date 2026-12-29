@@ -229,7 +229,9 @@ From the published OpenAPI document. GET is verified live, the writes are not.
 
 ## ADE devices — /api/v2/ade-devices (Preview)
 
-From the published OpenAPI document, not verified live.
+From the published OpenAPI document. The list, its `is_enrolled` filter and GET
+are verified live, PATCH is not. A device without an asset tag has null or `""`
+in `asset_tag` (verified live).
 
 - GET list, enrolled or not, and GET and PATCH `/{id}`. There is no POST and no
   DELETE. Filters: `ade_integration_id`, `apple__serial_number` (exact),

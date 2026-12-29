@@ -314,12 +314,11 @@ Automated Device Enrollment (ADE) has two resources: `iru_ade_integration` for
 the connection to an MDM server in Apple Business Manager, and `iru_ade_device`
 for a device that has not enrolled yet.
 
-**Confirmed on a real tenant:** only reading and importing an integration, with
-an empty plan after it. **Everything else about ADE is not confirmed:**
-creating, changing, renewing and deleting an integration, and all of
-`iru_ade_device` and `iru_ade_devices`. The API is a Preview, and the provider
-follows its published description. Try a change on a single device or a test
-integration first.
+**Confirmed on a real tenant:** reading integrations and devices, and planning
+their import, which shows no change. **Everything else about ADE is not
+confirmed:** creating, changing, renewing and deleting an integration, and
+changing a device. The API is a Preview, and the provider follows its published
+description. Try a change on a single device or a test integration first.
 
 ### Import the integration
 
