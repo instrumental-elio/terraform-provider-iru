@@ -67,9 +67,9 @@ page.
 | `iru_tag`, `iru_tags` | Tags Management: Create Tag, Update Tag, List Tags, Delete Tag |
 | `iru_blueprint`, `iru_blueprints` | Blueprints Management: Create, Update, Get, List and Delete Blueprint |
 | `iru_blueprint_assignment`, `iru_blueprint_library_items` | Blueprints Management: Assign, Remove and List Library Items |
-| `iru_blueprint_assignment_map` | Blueprints Management, API v2: Get, List and Update Blueprint |
-| `iru_library_item` | Library Items, API v2: Create, Update, Get, List and Delete Library Item |
-| `iru_library_items` | Library Items, API v2: List Library Items |
+| `iru_blueprint_assignment_map` | API v2: List Blueprints, Get a Blueprint, Update a Blueprint |
+| `iru_library_item` | API v2: List Library Items, Get a Library Item, Create a Library Item, Update a Library Item, Delete a Library Item |
+| `iru_library_items` | API v2: List Library Items |
 | `iru_custom_script`, `iru_custom_scripts` | Custom Scripts: all |
 | `iru_custom_profile`, `iru_custom_profiles` | Custom Profiles: all |
 | `iru_custom_app` | Custom Apps: all |
@@ -82,6 +82,9 @@ page.
 | `iru_users`, `iru_user` | Users: List users, Get user |
 | `iru_blueprint_routing` | Blueprint Routing: Get Blueprint Routing, Update Blueprint Routing |
 | `iru_blueprint_routing_activity` | Blueprint Routing: Blueprint Routing Activity |
+
+The rows marked API v2 (Preview) name the operations that the provider calls.
+The names of their permissions have not been confirmed.
 
 To adopt devices read-only, leave out Update a device: imports and plans still work,
 and no apply can change a device. `terraform query` uses the same permissions as the

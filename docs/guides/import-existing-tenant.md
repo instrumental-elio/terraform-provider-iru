@@ -15,22 +15,27 @@ hand can be adopted without writing an import block per object.
 ## 1. Write a query file
 
 Create `tenant.tfquery.hcl` next to your configuration. Include the types you want
-to adopt; `include_resource = true` is needed to generate config.
+to adopt; `include_resource = true` is needed to generate config. Set `limit`
+above the number of objects you have: without it, Terraform stops at 100 per
+list.
 
 ```terraform
 list "iru_blueprint" "all" {
   provider         = iru
   include_resource = true
+  limit            = 1000
 }
 
 list "iru_custom_script" "all" {
   provider         = iru
   include_resource = true
+  limit            = 1000
 }
 
 list "iru_blueprint_assignment" "all" {
   provider         = iru
   include_resource = true
+  limit            = 1000
 }
 ```
 
@@ -52,6 +57,13 @@ needs none.
 terraform init
 terraform query -generate-config-out=generated.tf
 ```
+
+Read the warnings before you go on:
+
+- "Not every ... was listed": the list stopped at its `limit`. Raise it, delete
+  `generated.tf` and run the query again.
+- "Left out ...": the object could not be read, for example because it was
+  deleted in the meantime. The others are still listed.
 
 ## 3. Review the generated config
 
@@ -77,10 +89,24 @@ Generated config is a starting point. Before planning:
   - The config holds everything Iru returns, except the secrets that the
     provider knows. Look for secrets in free-form configuration, such as a
     `custom_settings` payload: they are in the generated file and enter state.
-  - Known secrets keep their value in Iru. Add them in `configuration_wo` before
-    you change the `configuration` of an item that has any.
-  - Items that the Iru API cannot manage are left out. The `iru_library_items`
-    data source lists them.
+  - Known secrets are not in the config, which does not show that they are
+    missing. Add them to `configuration_wo` before you change `configuration`,
+    because Iru may otherwise clear them. The plan warns about this.
+  - Items whose configuration the Iru API does not return are left out. The
+    `iru_library_items` data source finds them.
+  - Iru returns null in some fields where it refuses null in a change. If an
+    apply is refused for one of these, remove it from the configuration. Where
+    Iru requires the field, as marked, set a value instead or remove the object
+    around it:
+    - `auto_app` and `custom_printer`: `self_service.category_id`
+    - `custom_printer`: `driver.path` and `driver.file_id` (required), and
+      `software_package.file_id`
+    - `liftoff`: `complete_screen.links[].icon_id` (required)
+    - `windows_bitlocker`: `system_drives.recovery_screen.message` and `.url`
+      (required)
+    - `windows_managed_os`: `days` and `grace_period_days` in
+      `feature_updates.deadline` and `quality_updates.deadline`
+    - `windows_update`: `wsus.url` (to stop using WSUS, set `wsus` to null)
 - **`iru_device`:** devices can only be imported, never created, and destroying one only
   removes it from state. Remove `tags`, `user_id` or `asset_tag` from the generated
   config if you don't want Terraform to manage them.

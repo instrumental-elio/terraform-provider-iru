@@ -144,8 +144,8 @@ The Iru API enforces these. The provider checks the first three at plan time.
 - Scripts and custom apps with `no_enforcement` must set `show_in_self_service = true`.
 - `self_service_recommended` requires `show_in_self_service = true`.
 - `iru_library_item`: a wrong field in `configuration` is refused only at apply,
-  because the API has no dry run for library items. Some types, such as
-  `mac_managed_os`, can only be managed in the console.
+  because the API has no dry run for library items. Items whose configuration
+  the API does not return cannot be managed with it.
 - Only active library items can be assigned to a blueprint.
 - Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
 

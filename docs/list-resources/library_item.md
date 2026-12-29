@@ -17,6 +17,7 @@ Lists existing `iru_library_item` objects for `terraform query`. Left out are th
 list "iru_library_item" "all" {
   provider         = iru
   include_resource = true
+  limit            = 1000 # the default is 100
 }
 
 # Only the Auto Apps.

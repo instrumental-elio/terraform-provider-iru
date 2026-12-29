@@ -2,6 +2,7 @@
 list "iru_library_item" "all" {
   provider         = iru
   include_resource = true
+  limit            = 1000 # the default is 100
 }
 
 # Only the Auto Apps.

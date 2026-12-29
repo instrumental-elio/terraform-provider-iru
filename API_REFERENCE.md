@@ -126,8 +126,10 @@ From the published OpenAPI document, not verified live.
 - PATCH changes only the fields it sends, with two exceptions: a nested object
   that comes with the field that chooses its kind, such as `mode`, is replaced
   as a whole, and so are arrays.
-- Secrets are write-only. Most are returned as a boolean `<field>_set`, and a
-  secret left out of a PATCH keeps its value.
+- Secrets are write-only. Most are returned as a boolean `<field>_set`. A secret
+  left out of a PATCH keeps its value, but not inside a nested object that is
+  replaced. The document does not say what happens to it when the same `mode` is
+  sent again.
 - `laps`: PATCH matches users by `id`. A user without one is a new account and
   needs `initial_password`, which sets the stored bootstrap password again when
   sent.
