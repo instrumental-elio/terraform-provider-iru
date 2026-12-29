@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"slices"
 	"strings"
 )
 
-// Parsing, formatting and comparison of assignment maps.
+// Parsing and formatting of assignment maps.
 
 // ParseConditionalBlocks reads the JSON array of conditional blocks. It rejects
-// unknown, wrongly cased and repeated fields, which would each drop a rule.
+// unknown, wrongly cased and repeated fields and misplaced nulls, which would each
+// drop or alter a rule.
 func ParseConditionalBlocks(s string) ([]ConditionalBlock, error) {
 	var blocks []ConditionalBlock
 	if err := decodeStrict([]byte(s), &blocks); err != nil {
@@ -36,15 +36,16 @@ func decodeStrict(data []byte, v any) error {
 	if _, err := decoder.Token(); err != io.EOF {
 		return errors.New("unexpected content after the JSON value")
 	}
-	keys := json.NewDecoder(bytes.NewReader(data))
-	keys.UseNumber()
-	return checkKeys(keys, reflect.TypeOf(v))
+	values := json.NewDecoder(bytes.NewReader(data))
+	values.UseNumber()
+	return checkValue(values, reflect.TypeOf(v), "", false)
 }
 
-// checkKeys walks the next value of already decoded JSON and rejects what
-// encoding/json accepts silently: repeated keys, and keys that match a field of t
-// only when case is ignored. A nil t accepts any key.
-func checkKeys(decoder *json.Decoder, t reflect.Type) error {
+// checkValue walks the next value of already decoded JSON and rejects what
+// encoding/json accepts silently: repeated keys, keys that match a field of t only
+// when case is ignored, and, if notNull, null. A nil t accepts any key. path locates
+// the value in error messages.
+func checkValue(decoder *json.Decoder, t reflect.Type, path string, notNull bool) error {
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -53,10 +54,15 @@ func checkKeys(decoder *json.Decoder, t reflect.Type) error {
 		return err
 	}
 	switch token {
+	case nil:
+		if notNull {
+			return fmt.Errorf("null is not allowed at %s", path)
+		}
+		return nil
 	case json.Delim('{'):
-		err = checkObjectKeys(decoder, t)
+		err = checkObject(decoder, t, path)
 	case json.Delim('['):
-		err = checkArrayKeys(decoder, t)
+		err = checkArray(decoder, t, path)
 	default:
 		return nil
 	}
@@ -67,7 +73,7 @@ func checkKeys(decoder *json.Decoder, t reflect.Type) error {
 	return err
 }
 
-func checkObjectKeys(decoder *json.Decoder, t reflect.Type) error {
+func checkObject(decoder *json.Decoder, t reflect.Type, path string) error {
 	fields := jsonFields(t)
 	seen := map[string]bool{}
 	for decoder.More() {
@@ -76,28 +82,33 @@ func checkObjectKeys(decoder *json.Decoder, t reflect.Type) error {
 			return err
 		}
 		key, _ := token.(string)
+		child := strings.TrimPrefix(path+"."+key, ".")
 		if seen[key] {
-			return fmt.Errorf("duplicate field %q", key)
+			return fmt.Errorf("duplicate field %q at %s", key, child)
 		}
 		seen[key] = true
 		field, known := fields[key]
 		if fields != nil && !known {
-			return fmt.Errorf("unknown field %q", key)
+			return fmt.Errorf("unknown field %q at %s", key, child)
 		}
-		if err := checkKeys(decoder, field); err != nil {
+		// A struct held by value cannot be null; a pointer, as else_node, can.
+		notNull := field != nil && field.Kind() == reflect.Struct
+		if err := checkValue(decoder, field, child, notNull); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func checkArrayKeys(decoder *json.Decoder, t reflect.Type) error {
+func checkArray(decoder *json.Decoder, t reflect.Type, path string) error {
 	var element reflect.Type
 	if t != nil && t.Kind() == reflect.Slice {
 		element = t.Elem()
 	}
-	for decoder.More() {
-		if err := checkKeys(decoder, element); err != nil {
+	// Blocks, branches, conditions and item IDs. A condition value may hold nulls.
+	notNull := element != nil && (element.Kind() == reflect.Struct || element.Kind() == reflect.String)
+	for i := 0; decoder.More(); i++ {
+		if err := checkValue(decoder, element, fmt.Sprintf("%s[%d]", path, i), notNull); err != nil {
 			return err
 		}
 	}
@@ -194,95 +205,4 @@ func orEmpty(ids []string) []string {
 		return []string{}
 	}
 	return ids
-}
-
-// Equal reports whether two maps assign the same items by the same rules.
-func (m AssignmentMap) Equal(other AssignmentMap) bool {
-	return sameElements(m.AllDevices.LibraryItemIDs, other.AllDevices.LibraryItemIDs) &&
-		EqualConditionalBlocks(m.ConditionalBlocks, other.ConditionalBlocks)
-}
-
-// IsEmpty reports whether the map has neither items nor rules.
-func (m AssignmentMap) IsEmpty() bool {
-	return len(m.AllDevices.LibraryItemIDs) == 0 && len(m.ConditionalBlocks) == 0
-}
-
-// EqualConditionalBlocks compares rules. The order of blocks, branches and
-// conditions matters; an ID that one side leaves out does not.
-func EqualConditionalBlocks(a, b []ConditionalBlock) bool {
-	return slices.EqualFunc(a, b, equalBlock)
-}
-
-func equalBlock(a, b ConditionalBlock) bool {
-	return equalID(a.ID, b.ID) &&
-		slices.EqualFunc(a.ConditionalNodes, b.ConditionalNodes, equalConditionalNode) &&
-		equalElse(a.ElseNode, b.ElseNode)
-}
-
-func equalConditionalNode(a, b ConditionalNode) bool {
-	return equalNode(a.AssignmentNode, b.AssignmentNode) && equalCondition(a.Conditions, b.Conditions)
-}
-
-// equalElse treats a missing else branch as one that assigns nothing.
-func equalElse(a, b *AssignmentNode) bool {
-	if a == nil {
-		a = &AssignmentNode{}
-	}
-	if b == nil {
-		b = &AssignmentNode{}
-	}
-	return equalNode(*a, *b)
-}
-
-func equalNode(a, b AssignmentNode) bool {
-	if !equalID(a.ID, b.ID) || !sameElements(a.LibraryItemIDs, b.LibraryItemIDs) {
-		return false
-	}
-	if a.NestedBlock == nil || b.NestedBlock == nil {
-		return a.NestedBlock == b.NestedBlock
-	}
-	return equalBlock(*a.NestedBlock, *b.NestedBlock)
-}
-
-func equalID(a, b string) bool { return a == "" || b == "" || a == b }
-
-func equalCondition(a, b Condition) bool {
-	return a.Type == b.Type && a.AttributeID == b.AttributeID && a.Operator == b.Operator &&
-		equalValue(a.Value, b.Value) && slices.EqualFunc(a.Nodes, b.Nodes, equalCondition)
-}
-
-// sameElements compares two lists ignoring order, without reordering them.
-func sameElements(a, b []string) bool {
-	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
-}
-
-// equalValue compares condition values. An array is compared without order; a
-// missing value only equals a missing value.
-func equalValue(a, b json.RawMessage) bool {
-	if len(a) == 0 || len(b) == 0 {
-		return len(a) == len(b)
-	}
-	return sameElements(valueElements(a), valueElements(b)) && isArray(a) == isArray(b)
-}
-
-func isArray(value json.RawMessage) bool {
-	return bytes.HasPrefix(bytes.TrimSpace(value), []byte("["))
-}
-
-// valueElements returns the canonical text of each element of an array, or of the
-// value itself. Text that is not JSON is compared as it is.
-func valueElements(value json.RawMessage) []string {
-	var elements []json.RawMessage
-	if !isArray(value) || json.Unmarshal(value, &elements) != nil {
-		elements = []json.RawMessage{value}
-	}
-	texts := make([]string, len(elements))
-	for i, element := range elements {
-		canonical, err := canonicalJSON(element)
-		if err != nil {
-			canonical = element
-		}
-		texts[i] = string(canonical)
-	}
-	return texts
 }

@@ -85,7 +85,24 @@ func (r blueprintMapResponse) decode() (*BlueprintMap, error) {
 		return nil, fmt.Errorf("the assignment map of blueprint %s has content this provider cannot keep, "+
 			"so the provider must be updated: %w", r.ID, err)
 	}
+	if err := requireParts(r.AssignmentMap); err != nil {
+		return nil, fmt.Errorf("the assignment map of blueprint %s is incomplete: %w", r.ID, err)
+	}
 	return blueprint, nil
+}
+
+// requireParts rejects a map that lacks a part, which would read as having no rules.
+func requireParts(assignmentMap json.RawMessage) error {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(assignmentMap, &parts); err != nil {
+		return err
+	}
+	for _, name := range []string{"all_devices", "conditional_blocks"} {
+		if part, found := parts[name]; !found || string(part) == "null" {
+			return fmt.Errorf("it has no %s", name)
+		}
+	}
+	return nil
 }
 
 func blueprintMapPath(blueprintID string) string {

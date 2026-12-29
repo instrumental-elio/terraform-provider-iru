@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
@@ -56,6 +57,26 @@ func TestParseConditionalBlocks_RejectsInvalid(t *testing.T) {
 	}
 }
 
+func TestParseConditionalBlocks_RejectsNull(t *testing.T) {
+	cases := []struct{ input, where string }{
+		{`[{},null]`, "[1]"},
+		{`[{"conditional_nodes":[null]}]`, "[0].conditional_nodes[0]"},
+		{branch(`"conditions":null`), "[0].conditional_nodes[0].conditions"},
+		{branch(`"conditions":{"nodes":[null]}`), "[0].conditional_nodes[0].conditions.nodes[0]"},
+		{branch(`"library_item_ids":["a",null]`), "[0].conditional_nodes[0].library_item_ids[1]"},
+		{`[{"else_node":{"nested_block":{"else_node":{"library_item_ids":[null]}}}}]`,
+			"[0].else_node.nested_block.else_node.library_item_ids[0]"},
+	}
+	for _, tc := range cases {
+		_, err := ParseConditionalBlocks(tc.input)
+		if err == nil || !strings.Contains(err.Error(), "null is not allowed at "+tc.where) {
+			t.Errorf("%s: want null rejected at %s, got %v", tc.input, tc.where, err)
+		}
+	}
+	mustParse(t, `[{"else_node":null},{"else_node":{"nested_block":null}}]`)
+	mustParse(t, value(`[null]`))
+}
+
 func mustParse(t *testing.T, s string) []ConditionalBlock {
 	t.Helper()
 	blocks, err := ParseConditionalBlocks(s)
@@ -95,79 +116,6 @@ func TestFormatConditionalBlocks_FillsOnlySlices(t *testing.T) {
 	}
 }
 
-// branch wraps the fields of one conditional node in a block list.
-func branch(fields string) string { return `[{"conditional_nodes":[{` + fields + `}]}]` }
-
-func value(v string) string { return branch(`"conditions":{"value":` + v + `}`) }
-
-func TestEqualConditionalBlocks(t *testing.T) {
-	const two = `[{"conditional_nodes":[{"library_item_ids":["a"]},{"library_item_ids":["b"]}]}]`
-	const swapped = `[{"conditional_nodes":[{"library_item_ids":["b"]},{"library_item_ids":["a"]}]}]`
-	cases := []struct {
-		name, a, b string
-		equal      bool
-	}{
-		{"item order", branch(`"library_item_ids":["a","b"]`), branch(`"library_item_ids":["b","a"]`), true},
-		{"value array order", value(`["a","b"]`), value(`["b","a"]`), true},
-		{"value object key order", value(`{"a":1,"b":2}`), value(`{"b":2,"a":1}`), true},
-		{"block id left out", `[{"id":"x"}]`, `[{}]`, true},
-		{"branch id left out", branch(`"id":"x"`), branch(``), true},
-		{"else id left out", `[{"else_node":{"id":"x"}}]`, `[{"else_node":{}}]`, true},
-		{"items missing or empty", branch(`"library_item_ids":[]`), branch(``), true},
-		{"nested_block missing or null", branch(`"nested_block":null`), branch(``), true},
-		{"else missing or null", `[{"else_node":null}]`, `[{}]`, true},
-		{"else missing or empty", `[{"else_node":{"library_item_ids":[],"nested_block":null}}]`, `[{}]`, true},
-		{"swapped branches", two, swapped, false},
-		{"swapped blocks", `[{"id":"x"},{"id":"y"}]`, `[{"id":"y"},{"id":"x"}]`, false},
-		{"swapped conditions", branch(`"conditions":{"nodes":[{"type":"a"},{"type":"b"}]}`),
-			branch(`"conditions":{"nodes":[{"type":"b"},{"type":"a"}]}`), false},
-		{"operator", branch(`"conditions":{"operator":"is"}`), branch(`"conditions":{"operator":"is_not"}`), false},
-		{"value", value(`"a"`), value(`"b"`), false},
-		{"number text", value(`26.1`), value(`26.10`), false},
-		{"large numbers", value(`9007199254740992`), value(`9007199254740993`), false},
-		{"array repeats", value(`["a","a","b"]`), value(`["a","b","b"]`), false},
-		{"nested array order", value(`[["a","b"]]`), value(`[["b","a"]]`), false},
-		{"value one side", value(`null`), branch(`"conditions":{}`), false},
-		{"block ids", `[{"id":"x"}]`, `[{"id":"y"}]`, false},
-		{"branch ids", branch(`"id":"x"`), branch(`"id":"y"`), false},
-		{"else ids", `[{"else_node":{"id":"x"}}]`, `[{"else_node":{"id":"y"}}]`, false},
-		{"else items", `[{"else_node":{"library_item_ids":["a"]}}]`, `[{}]`, false},
-		{"nested block", branch(`"nested_block":{}`), branch(``), false},
-		{"block count", `[{}]`, `[]`, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			a, b := mustParse(t, tc.a), mustParse(t, tc.b)
-			beforeA, beforeB := mustFormat(t, a), mustFormat(t, b)
-			if EqualConditionalBlocks(a, b) != tc.equal || EqualConditionalBlocks(b, a) != tc.equal {
-				t.Errorf("equal(%s, %s), want %v", tc.a, tc.b, tc.equal)
-			}
-			if mustFormat(t, a) != beforeA || mustFormat(t, b) != beforeB {
-				t.Error("an input was modified")
-			}
-		})
-	}
-}
-
-func TestAssignmentMap_EqualAndIsEmpty(t *testing.T) {
-	a := AssignmentMap{AllDevices: AllDevices{LibraryItemIDs: []string{"b", "a"}}}
-	b := AssignmentMap{AllDevices: AllDevices{LibraryItemIDs: []string{"a", "b"}}}
-	if !a.Equal(b) || a.Equal(AssignmentMap{}) {
-		t.Error("all-devices items are compared as a set")
-	}
-	if !slices.Equal(a.AllDevices.LibraryItemIDs, []string{"b", "a"}) {
-		t.Error("input was modified")
-	}
-	blocks := AssignmentMap{ConditionalBlocks: []ConditionalBlock{{}}}
-	if a.IsEmpty() || blocks.IsEmpty() || a.Equal(blocks) {
-		t.Error("a map with items or blocks is not empty")
-	}
-	empty := AssignmentMap{ConditionalBlocks: []ConditionalBlock{}}
-	if !empty.IsEmpty() || !empty.Equal(AssignmentMap{}) {
-		t.Error("a map without items and blocks is empty")
-	}
-}
-
 func TestGetBlueprintMap_RejectsUnknownMapField(t *testing.T) {
 	const ok = `{"data":{"id":"b1","name":"n","color":"red","assignment_map":` +
 		`{"all_devices":{"library_item_ids":["a"]},"conditional_blocks":[]}}}`
@@ -197,16 +145,38 @@ func TestGetBlueprintMap_NoMapIsAnError(t *testing.T) {
 	}
 }
 
+func TestGetBlueprintMap_IncompleteMapIsAnError(t *testing.T) {
+	const items, blocks = `"all_devices":{"library_item_ids":[]}`, `"conditional_blocks":[]`
+	cases := []struct{ name, fields, part string }{
+		{"empty", ``, "all_devices"},
+		{"all_devices missing", blocks, "all_devices"},
+		{"all_devices null", blocks + `,"all_devices":null`, "all_devices"},
+		{"conditional_blocks missing", items, "conditional_blocks"},
+		{"conditional_blocks null", items + `,"conditional_blocks":null`, "conditional_blocks"},
+	}
+	for _, tc := range cases {
+		body := `{"data":{"id":"b1","assignment_map":{` + tc.fields + `}}}`
+		got, err := newTestClient(t, respond(body)).GetBlueprintMap(context.Background(), "b1")
+		if err == nil || !strings.Contains(err.Error(), tc.part) {
+			t.Errorf("%s: got %+v, %v", tc.name, got, err)
+		}
+	}
+}
+
 func unsetMap() AssignmentMap {
 	return AssignmentMap{ConditionalBlocks: []ConditionalBlock{{ConditionalNodes: []ConditionalNode{{
 		AssignmentNode: AssignmentNode{NestedBlock: &ConditionalBlock{}},
-		Conditions:     Condition{Type: "all_of"},
+		Conditions: Condition{Type: "all_of", Nodes: []Condition{
+			{Type: "condition", Value: json.RawMessage(`26.10`)},
+			{Type: "condition", Value: json.RawMessage(`["b","a"]`)},
+		}},
 	}}}}}
 }
 
 const unsetMapBody = `{"assignment_map":{"all_devices":{"library_item_ids":[]},"conditional_blocks":[` +
 	`{"conditional_nodes":[{"library_item_ids":[],"nested_block":{"conditional_nodes":[],` +
-	`"else_node":{"library_item_ids":[],"nested_block":null}},"conditions":{"type":"all_of"}}],` +
+	`"else_node":{"library_item_ids":[],"nested_block":null}},"conditions":{"type":"all_of","nodes":[` +
+	`{"type":"condition","value":26.10},{"type":"condition","value":["b","a"]}]}}],` +
 	`"else_node":{"library_item_ids":[],"nested_block":null}}]}}`
 
 // expectPatch checks the request a map write sends and answers it.
@@ -226,7 +196,7 @@ func expectPatch(t *testing.T, query string, status int, body string) *Client {
 }
 
 func TestUpdateBlueprintMap_Request(t *testing.T) {
-	c := expectPatch(t, "", http.StatusOK, `{"data":{"id":"b/1","assignment_map":{}}}`)
+	c := expectPatch(t, "", http.StatusOK, `{"data":{"id":"b/1","assignment_map":{"all_devices":{},"conditional_blocks":[]}}}`)
 	m := unsetMap()
 	got, err := c.UpdateBlueprintMap(context.Background(), "b/1", m)
 	if err != nil || got.ID != "b/1" {
@@ -252,7 +222,8 @@ func TestListBlueprintMaps_RequestsMaps(t *testing.T) {
 			t.Errorf("request = %s", r.URL)
 		}
 		_, _ = w.Write([]byte(`{"data":[{"id":"classic","assignment_map":null},` +
-			`{"id":"b1","name":"n","assignment_map":{"all_devices":{"library_item_ids":["a"]}}}]}`))
+			`{"id":"b1","name":"n","assignment_map":` +
+			`{"all_devices":{"library_item_ids":["a"]},"conditional_blocks":[]}}]}`))
 	}))
 	got, err := c.ListBlueprintMaps(context.Background())
 	if err != nil {
