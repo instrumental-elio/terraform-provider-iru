@@ -106,6 +106,32 @@ with `?page=` / `?limit=&offset=` pagination (limit max 300).
 - `any_of` groups are in the published schema, but every variant tried was refused with 422
   "Conditions on node ... are invalid". The cause is unknown.
 
+## Library items — /api/v2/library-items (Preview)
+
+From the published OpenAPI document, not verified live.
+
+- GET list, POST, and GET, PATCH and DELETE `/{id}`. Envelope, paging and errors
+  as for assignment maps. There is no dry run.
+- Item: `id, type, name, is_active, install_on_device_families[],
+  configuration`, and for some types `catalog_reference{entry_id}, label,
+  icon_id, self_service, liftoff`. Only the shape of `configuration` depends on
+  `type`.
+- The list takes `type` and returns `configuration` only with
+  `?fields=configuration`, at most 100 items per page. It leaves it out for
+  types that the API does not support yet, and never returns `icon_id`,
+  `self_service` or `liftoff`.
+- POST requires `catalog_reference` for `auto_app`, `tvos_managed_os` and
+  `windows_managed_os`, whose name comes from the catalog. It cannot be changed
+  later. `legacy_passcode` can be read, changed and deleted, but not created.
+- PATCH changes only the fields it sends, with two exceptions: a nested object
+  that comes with the field that chooses its kind, such as `mode`, is replaced
+  as a whole, and so are arrays.
+- Secrets are write-only. Most are returned as a boolean `<field>_set`, and a
+  secret left out of a PATCH keeps its value.
+- `laps`: PATCH matches users by `id`. A user without one is a new account and
+  needs `initial_password`, which sets the stored bootstrap password again when
+  sent.
+
 ## Devices — /api/v1/devices  (reads and notes verified live; device PATCH not)
 - GET list returns a **bare array** (no envelope); `limit` (max 300) / `offset` paging.
   Filters: `blueprint_id`, `platform` (`Mac|iPad|iPhone|AppleTV`), `serial_number`,

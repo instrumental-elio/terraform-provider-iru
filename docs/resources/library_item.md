@@ -6,8 +6,10 @@ description: |-
   Manages a library item of any type that Iru API v2 can manage, such as an Auto App, FileVault or Passport. Custom apps, profiles and scripts have their own resources.
   ~> Destroying this resource deletes the item from Iru. Set prevent_destroy on imported items.
   This resource uses Iru API v2, which Iru labels Preview, so it may change.
-  Only what you write is managed. A field left out of configuration, self_service or liftoff keeps its value in Iru and shows no difference, and removing an attribute only stops managing it.
-  Iru checks the fields only at apply, because the API has no dry run for library items.
+  What is managed. Only what you write. A field left out of configuration, self_service or liftoff keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. A wrong field is refused only at apply, because the API has no dry run for library items.
+  Types. The Iru API does not return the configuration of some types, such as mac_managed_os. Manage those in the Iru console; the iru_library_items data source finds their IDs and marks them with manageable = false. windows_custom_script is not supported, because the API never returns its script.
+  Secrets go in configuration_wo, which needs Terraform 1.11 or later and is never stored. It takes any ephemeral value: a variable with ephemeral = true, or an ephemeral resource of another provider, such as one that reads a secret store.
+  They are sent on create, whenever configuration changes, and when configuration_wo_version changes. Terraform does not notice a changed secret by itself, so change the version with it.An import stores everything that Iru returns, except the secrets that the provider knows. A secret in free-form configuration, such as a custom_settings payload, enters state.
 ---
 
 # iru_library_item (Resource)
@@ -18,11 +20,103 @@ Manages a library item of any type that Iru API v2 can manage, such as an Auto A
 
 This resource uses Iru API v2, which Iru labels Preview, so it may change.
 
-Only what you write is managed. A field left out of `configuration`, `self_service` or `liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing it.
+**What is managed.** Only what you write. A field left out of `configuration`, `self_service` or `liftoff` keeps its value in Iru and shows no difference, and removing an attribute only stops managing it. A wrong field is refused only at apply, because the API has no dry run for library items.
 
-Iru checks the fields only at apply, because the API has no dry run for library items.
+**Types.** The Iru API does not return the configuration of some types, such as `mac_managed_os`. Manage those in the Iru console; the `iru_library_items` data source finds their IDs and marks them with `manageable = false`. `windows_custom_script` is not supported, because the API never returns its script.
 
+**Secrets** go in `configuration_wo`, which needs Terraform 1.11 or later and is never stored. It takes any ephemeral value: a variable with `ephemeral = true`, or an ephemeral resource of another provider, such as one that reads a secret store.
 
+- They are sent on create, whenever `configuration` changes, and when `configuration_wo_version` changes. Terraform does not notice a changed secret by itself, so change the version with it.
+- An import stores everything that Iru returns, except the secrets that the provider knows. A secret in free-form configuration, such as a `custom_settings` payload, enters state.
+
+## Example Usage
+
+```terraform
+# An Auto App. The catalog sets its name, so the label tells it apart.
+resource "iru_library_item" "editor" {
+  type             = "auto_app"
+  catalog_entry_id = "00000000-0000-0000-0000-000000000000"
+  label            = "Engineering"
+
+  configuration = jsonencode({
+    installation = {
+      mode        = "continuously_enforce"
+      add_to_dock = true
+    }
+    version_enforcement = {
+      mode             = "newest"
+      delay_days       = 7
+      enforcement_time = "12:00"
+    }
+  })
+}
+
+resource "iru_library_item" "filevault" {
+  type = "filevault"
+  name = "FileVault"
+
+  configuration = jsonencode({
+    enforcement = {
+      mode                = "deferred"
+      max_bypass_attempts = 3
+    }
+    recovery_key = {
+      show_to_user = false
+      escrow = {
+        auto_rotate_after_days = 90
+      }
+    }
+  })
+
+  # Recommended for imported items: destroying the resource deletes the item.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# The secret is ephemeral, so it is in neither the plan nor the state. It can also
+# come from an ephemeral resource of another provider.
+variable "passport_client_secret" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
+resource "iru_library_item" "passport" {
+  type = "passport"
+  name = "Passport"
+
+  configuration = jsonencode({
+    authentication = {
+      provider                 = "okta"
+      openid_configuration_url = "https://login.example.com/.well-known/openid-configuration"
+      password_sync_client_id  = "example-client-id"
+    }
+    provisioning = {
+      user_permissions = { mode = "standard" }
+      linking          = { mode = "prompt_when_match" }
+    }
+    access = {
+      idp_user_access   = { mode = "allow_all" }
+      local_user_access = { mode = "admins_only" }
+    }
+    login_window = {
+      lock_message  = { mode = "none" }
+      policy_banner = { mode = "none" }
+    }
+    help_window = {
+      support = { header = "IT Support" }
+    }
+  })
+
+  configuration_wo = jsonencode({
+    authentication = {
+      client_secret = var.passport_client_secret
+    }
+  })
+  configuration_wo_version = 1 # change it whenever the secret changes
+}
+```
 
 <!-- schema generated by tfplugindocs -->
 ## Schema
@@ -54,3 +148,41 @@ Iru checks the fields only at apply, because the API has no dry run for library 
 ### Read-Only
 
 - `id` (String) Unique identifier of the library item.
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+```terraform
+import {
+  to = iru_library_item.filevault
+  identity = {
+    id = "00000000-0000-0000-0000-000000000000"
+  }
+}
+```
+
+<!-- schema generated by tfplugindocs -->
+### Identity Schema
+
+#### Required
+
+- `id` (String) Unique identifier of the object in Iru.
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+```terraform
+import {
+  to = iru_library_item.filevault
+  id = "00000000-0000-0000-0000-000000000000"
+}
+```
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Library items are imported by their ID.
+terraform import iru_library_item.filevault 00000000-0000-0000-0000-000000000000
+```

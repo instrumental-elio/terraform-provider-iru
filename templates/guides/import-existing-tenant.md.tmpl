@@ -38,9 +38,13 @@ For a map blueprint with conditional rules, list `iru_blueprint_assignment_map`
 instead of `iru_blueprint_assignment`: it brings in the rules as well. Never manage
 one blueprint with both.
 
-Each list resource takes an optional filter: `name` for most types, `blueprint_id`
-for `iru_blueprint_assignment` and `iru_device`, and `device_id` for
-`iru_device_note`. `iru_blueprint_routing` needs none.
+List `iru_library_item` for the library items without a resource of their own,
+such as Auto Apps and FileVault.
+
+Each list resource takes an optional filter: `name` for most types, `type` for
+`iru_library_item`, `blueprint_id` for `iru_blueprint_assignment` and
+`iru_device`, and `device_id` for `iru_device_note`. `iru_blueprint_routing`
+needs none.
 
 ## 2. Generate config
 
@@ -68,6 +72,15 @@ Generated config is a starting point. Before planning:
   IDs of blocks and branches. Blueprints without a map, such as classic ones, are left
   out. If you also listed `iru_blueprint_assignment`, delete the generated assignments
   of every blueprint whose map you keep.
+- **`iru_library_item`:**
+  - Destroying it deletes the item from Iru, so add `prevent_destroy`.
+  - The config holds everything Iru returns, except the secrets that the
+    provider knows. Look for secrets in free-form configuration, such as a
+    `custom_settings` payload: they are in the generated file and enter state.
+  - Known secrets keep their value in Iru. Add them in `configuration_wo` before
+    you change the `configuration` of an item that has any.
+  - Items that the Iru API cannot manage are left out. The `iru_library_items`
+    data source lists them.
 - **`iru_device`:** devices can only be imported, never created, and destroying one only
   removes it from state. Remove `tags`, `user_id` or `asset_tag` from the generated
   config if you don't want Terraform to manage them.

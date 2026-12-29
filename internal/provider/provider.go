@@ -141,6 +141,7 @@ func (p *iruProvider) ListResources(ctx context.Context) []func() list.ListResou
 		NewDeviceListResource,
 		NewDeviceNoteListResource,
 		NewInHouseAppListResource,
+		NewLibraryItemListResource,
 		NewTagListResource,
 	}
 }
@@ -153,6 +154,7 @@ func (p *iruProvider) DataSources(ctx context.Context) []func() datasource.DataS
 		NewCustomScriptsDataSource,
 		NewCustomProfilesDataSource,
 		NewBlueprintLibraryItemsDataSource,
+		NewLibraryItemsDataSource,
 		NewBlueprintRoutingActivityDataSource,
 		NewDevicesDataSource,
 		NewDeviceDataSource,

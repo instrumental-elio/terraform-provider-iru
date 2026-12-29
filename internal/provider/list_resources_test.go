@@ -52,12 +52,17 @@ func fakeTenant(t *testing.T) *client.Client {
 	return client.New(srv.URL, "test-token", "test")
 }
 
-// runList runs a list resource against the fake tenant, with its managed
-// resource's schemas, and returns the results.
+// runList runs a list resource against the fake tenant.
 func runList(t *testing.T, newList func() list.ListResource, filter *string) []list.ListResult {
 	t.Helper()
+	return runListWith(t, fakeTenant(t), newList, filter)
+}
+
+// runListWith runs a list resource with its managed resource's schemas, and returns
+// the results.
+func runListWith(t *testing.T, c *client.Client, newList func() list.ListResource, filter *string) []list.ListResult {
+	t.Helper()
 	ctx := context.Background()
-	c := fakeTenant(t)
 	p := &iruProvider{}
 
 	lr := newList()

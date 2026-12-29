@@ -68,6 +68,8 @@ page.
 | `iru_blueprint`, `iru_blueprints` | Blueprints Management: Create, Update, Get, List and Delete Blueprint |
 | `iru_blueprint_assignment`, `iru_blueprint_library_items` | Blueprints Management: Assign, Remove and List Library Items |
 | `iru_blueprint_assignment_map` | Blueprints Management, API v2: Get, List and Update Blueprint |
+| `iru_library_item` | Library Items, API v2: Create, Update, Get, List and Delete Library Item |
+| `iru_library_items` | Library Items, API v2: List Library Items |
 | `iru_custom_script`, `iru_custom_scripts` | Custom Scripts: all |
 | `iru_custom_profile`, `iru_custom_profiles` | Custom Profiles: all |
 | `iru_custom_app` | Custom Apps: all |

@@ -6,8 +6,8 @@
 
 A Terraform provider for [Iru](https://www.iru.com) (formerly Kandji) endpoint
 management: blueprints and their assignments, custom scripts, custom profiles, custom
-and in-house apps, tags, and device assignments, as code, plus lookups of devices and
-users.
+and in-house apps, other library items such as Auto Apps and FileVault, tags,
+and device assignments, as code, plus lookups of devices and users.
 
 Published to the Terraform Registry as
 [`dmcphearson/iru`](https://registry.terraform.io/providers/dmcphearson/iru), with
@@ -22,7 +22,8 @@ full documentation there.
 
 ## Requirements
 
-- Terraform 1.0 or later. Import by resource identity needs Terraform 1.12 or later.
+- Terraform 1.0 or later. Secrets of `iru_library_item` need Terraform 1.11 or
+  later, and import by resource identity needs 1.12 or later.
 - An Iru API token with permissions for the endpoints you manage.
 
 OpenTofu is not verified yet.
@@ -98,8 +99,10 @@ are listed on the registry.
 | [`iru_device`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/device) | resource | Asset tag, user, blueprint and tags of an enrolled device (import only; destroy never touches the device) |
 | [`iru_device_note`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/device_note) | resource | A note on a device; changes only the note, never the device |
 | [`iru_tag`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/tag) | resource | Tags |
+| [`iru_library_item`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/resources/library_item) | resource | Any other library item, such as an Auto App, FileVault or Passport, with its secrets kept out of state (Iru API v2, Preview; destroy deletes the item) |
 | [`iru_blueprints`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprints) | data source | List blueprints, optionally by name |
 | [`iru_blueprint_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_library_items) | data source | Library items assigned to a blueprint, including ones assigned outside Terraform |
+| [`iru_library_items`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/library_items) | data source | Look up library items of any type (Iru API v2, Preview) |
 | [`iru_blueprint_routing_activity`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/blueprint_routing_activity) | data source | Recent Blueprint Routing activity: enrollments, routing decisions, config changes |
 | [`iru_custom_profiles`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/custom_profiles) | data source | List custom profiles, optionally by name |
 | [`iru_custom_scripts`](https://registry.terraform.io/providers/dmcphearson/iru/latest/docs/data-sources/custom_scripts) | data source | List custom scripts, optionally by name |
@@ -140,6 +143,9 @@ The Iru API enforces these. The provider checks the first three at plan time.
   managed but not created.
 - Scripts and custom apps with `no_enforcement` must set `show_in_self_service = true`.
 - `self_service_recommended` requires `show_in_self_service = true`.
+- `iru_library_item`: a wrong field in `configuration` is refused only at apply,
+  because the API has no dry run for library items. Some types, such as
+  `mac_managed_os`, can only be managed in the console.
 - Only active library items can be assigned to a blueprint.
 - Blueprint Routing endpoints return 404 when routing is disabled on the tenant.
 
