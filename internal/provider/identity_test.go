@@ -43,7 +43,7 @@ func TestGetResourceIdentitySchemas(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		t.Errorf("diagnostic: %s: %s", d.Summary, d.Detail)
 	}
-	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_blueprint_assignment_map", "iru_in_house_app", "iru_library_item"}
+	want := []string{"iru_custom_script", "iru_custom_profile", "iru_tag", "iru_custom_app", "iru_blueprint", "iru_blueprint_assignment", "iru_blueprint_assignment_map", "iru_in_house_app", "iru_library_item", "iru_upload"}
 	for _, name := range want {
 		if _, ok := resp.IdentitySchemas[name]; !ok {
 			t.Errorf("%s has no identity schema", name)

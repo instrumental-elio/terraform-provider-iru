@@ -22,8 +22,10 @@ func TestProviderSchemaIncludesListResources(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		t.Errorf("%s: %s: %s", d.Severity, d.Summary, d.Detail)
 	}
+	// The API cannot list uploads, so iru_upload can never have a list resource.
+	unlistable := map[string]bool{"iru_upload": true}
 	for name := range resp.ResourceSchemas {
-		if _, ok := resp.ListResourceSchemas[name]; !ok {
+		if _, ok := resp.ListResourceSchemas[name]; !ok && !unlistable[name] {
 			t.Errorf("no list resource for %s", name)
 		}
 	}
