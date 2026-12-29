@@ -205,9 +205,19 @@ func (tf itemTerraform) read(state attrs) (tftypes.Value, []*tfprotov6.Diagnosti
 // importItem imports item i1 and reads it, as Terraform does.
 func (tf terraform) importItem() (tftypes.Value, []*tfprotov6.Diagnostic) {
 	tf.t.Helper()
-	resp, err := tf.server.ImportResourceState(context.Background(), &tfprotov6.ImportResourceStateRequest{
-		TypeName: tf.typeName, ID: "i1",
-	})
+	return tf.importByID("i1")
+}
+
+// importByID imports the resource with this ID and reads it, as Terraform does.
+func (tf terraform) importByID(id string) (tftypes.Value, []*tfprotov6.Diagnostic) {
+	tf.t.Helper()
+	imported := tf.importState(&tfprotov6.ImportResourceStateRequest{TypeName: tf.typeName, ID: id})
+	return tf.read(tf.static(imported.State))
+}
+
+func (tf terraform) importState(req *tfprotov6.ImportResourceStateRequest) *tfprotov6.ImportedResource {
+	tf.t.Helper()
+	resp, err := tf.server.ImportResourceState(context.Background(), req)
 	if err != nil {
 		tf.t.Fatal(err)
 	}
@@ -215,7 +225,7 @@ func (tf terraform) importItem() (tftypes.Value, []*tfprotov6.Diagnostic) {
 	if len(resp.ImportedResources) != 1 {
 		tf.t.Fatalf("imported %d resources", len(resp.ImportedResources))
 	}
-	return tf.read(tf.static(resp.ImportedResources[0].State))
+	return resp.ImportedResources[0]
 }
 
 func expectNoSecret(t *testing.T, state tftypes.Value, diags []*tfprotov6.Diagnostic, secrets ...string) {

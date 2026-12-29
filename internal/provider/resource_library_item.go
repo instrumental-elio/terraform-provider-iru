@@ -202,6 +202,7 @@ func (r *libraryItemResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, current.ID)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &current)...)
 }
 

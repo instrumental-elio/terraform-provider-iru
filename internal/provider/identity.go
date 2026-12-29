@@ -28,6 +28,11 @@ func idIdentitySchema() identityschema.Schema {
 // setIDIdentity writes the identity after every Create, Read and Update so it is
 // populated even when state came from an ID-based import or predates identity
 // support. Identity is never read back from the request: it may be null.
+//
+// A Read sets it twice: from the state before the request, because the framework wants an
+// identity even when the resource is gone, and from the response if the state takes its ID
+// from there. An import may spell the ID differently, and the identity must not change on
+// the read after.
 func setIDIdentity(ctx context.Context, identity *tfsdk.ResourceIdentity, id types.String) diag.Diagnostics {
 	if identity == nil {
 		return nil

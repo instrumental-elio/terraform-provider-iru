@@ -47,6 +47,55 @@ func TestRead_MissingObjectWithoutIdentity(t *testing.T) {
 	}
 }
 
+// Iru finds an object by its ID in any spelling, and answers with its own. The framework
+// refuses a second read that changes the identity, and that would block every plan.
+func TestRead_IDSpelling(t *testing.T) {
+	item := func(object string) string { return `{"data":` + object + `}` }
+	for typeName, answer := range map[typedResource]string{
+		"iru_blueprint":    `{"id":"ab1","name":"Core","type":"classic"}`,
+		"iru_device":       `{"device_id":"ab1","device_name":"Mac"}`,
+		"iru_in_house_app": `{"id":"ab1","name":"Field"}`,
+		"iru_library_item": item(itemJSON("screensaver", `{}`, `,"id":"ab1"`)),
+		customScriptType:   item(scriptJSON(smallConfiguration, `,"id":"ab1"`)),
+	} {
+		t.Run(string(typeName), func(t *testing.T) {
+			tf := typeName.terraform(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(answer))
+			}))
+			spelled := &tfprotov6.ResourceIdentityData{IdentityData: dynamic(t, attrs{"id": "AB1"}.valueOf(idObject))}
+			for name, req := range map[string]*tfprotov6.ImportResourceStateRequest{
+				"by ID":       {TypeName: tf.typeName, ID: "AB1"},
+				"by identity": {TypeName: tf.typeName, Identity: spelled},
+			} {
+				t.Run(name, func(t *testing.T) {
+					imported := tf.importState(req)
+					tf.expectReadsTwice(t, imported, "ab1")
+				})
+			}
+		})
+	}
+}
+
+var idObject = tftypes.Object{AttributeTypes: map[string]tftypes.Type{"id": tftypes.String}}
+
+// expectReadsTwice reads an imported resource and then what that read returned, as two
+// runs of Terraform do, and wants the identity id after each.
+func (tf typedTerraform) expectReadsTwice(t *testing.T, imported *tfprotov6.ImportedResource, id string) {
+	t.Helper()
+	state, identity, private := imported.State, imported.Identity, imported.Private
+	for range 2 {
+		resp, err := tf.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
+			TypeName: tf.typeName, CurrentState: state, CurrentIdentity: identity, Private: private,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectNoDiagnostics(t, resp.Diagnostics)
+		expectIdentity(t, resp.NewIdentity, attrs{"id": id})
+		state, identity, private = resp.NewState, resp.NewIdentity, resp.Private
+	}
+}
+
 func expectIdentity(t *testing.T, got *tfprotov6.ResourceIdentityData, want attrs) {
 	t.Helper()
 	if got == nil || got.IdentityData == nil {

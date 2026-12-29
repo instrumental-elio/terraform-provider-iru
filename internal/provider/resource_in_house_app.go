@@ -219,6 +219,7 @@ func (r *inHouseAppResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	applyInHouseAppResponse(&state, out)
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, state.ID)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

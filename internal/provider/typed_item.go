@@ -154,6 +154,7 @@ func (r *typedItemResource[M, P]) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 	P(current).keepEquivalent(&state)
+	resp.Diagnostics.Append(setIDIdentity(ctx, resp.Identity, P(current).common().ID)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, current)...)
 }
 
