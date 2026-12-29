@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -73,6 +74,23 @@ func TestCreateLibraryItem_NotReplayed(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("POSTs = %d, want 1", calls)
+	}
+}
+
+func TestCreateLibraryItem_UnusableResponse(t *testing.T) {
+	for _, body := range []string{``, `{}`, `{"data":null}`, `{"data":{"name":"n"}}`} {
+		var calls int32
+		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			atomic.AddInt32(&calls, 1)
+			_, _ = w.Write([]byte(body))
+		}))
+		item, err := c.CreateLibraryItem(context.Background(), LibraryItemInput{Type: "firewall"})
+		if item != nil || err == nil || !strings.Contains(err.Error(), "check Iru before applying again") {
+			t.Errorf("%q: item = %v, error = %v", body, item, err)
+		}
+		if calls != 1 {
+			t.Errorf("%q: POSTs = %d, want 1", body, calls)
+		}
 	}
 }
 

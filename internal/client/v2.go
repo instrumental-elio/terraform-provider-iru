@@ -22,6 +22,8 @@ var (
 	relPattern = regexp.MustCompile(`(?i);\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))`)
 )
 
+var errNoData = errors.New("response has no data")
+
 type dataEnvelope[T any] struct {
 	Data *T `json:"data"`
 }
@@ -44,7 +46,7 @@ func requestV2[T any](ctx context.Context, send sender, method, path string, bod
 		return nil, err
 	}
 	if env.Data == nil {
-		return nil, fmt.Errorf("%s %s: response has no data", method, path)
+		return nil, fmt.Errorf("%s %s: %w", method, path, errNoData)
 	}
 	return env.Data, nil
 }
@@ -84,7 +86,7 @@ func pageV2[T any](ctx context.Context, c *Client, pathAndQuery string) ([]T, st
 		return nil, "", err
 	}
 	if env.Data == nil {
-		return nil, "", errors.New("response has no data")
+		return nil, "", errNoData
 	}
 	cursor, err := nextCursor(resp.header)
 	return *env.Data, cursor, err

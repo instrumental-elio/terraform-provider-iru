@@ -138,7 +138,8 @@ func TestLibraryItem_ReadIgnoresUnmanagedFields(t *testing.T) {
 			})
 			got, diags := newItemTerraform(t, api).read(state)
 			expectNoDiagnostics(t, diags)
-			expectValue(t, got, state.value())
+			// The catalog entry is always read, so that putting its ID back is no change.
+			expectValue(t, got, state.with(attrs{"catalog_entry_id": "e1"}).value())
 		})
 	}
 }
@@ -153,7 +154,7 @@ func TestLibraryItem_ReadShowsDrift(t *testing.T) {
 	expectValue(t, state, attrs{
 		"id": "i1", "type": "screensaver", "name": "Other", "is_active": false,
 		"install_on_device_families": []string{"ipad"}, "label": "b",
-		"configuration": `{"idle":9,"module":"Flurry"}`, "self_service": `{"on":true}`,
+		"configuration": `{"idle":9}`, "self_service": `{"on":true}`,
 	}.value())
 }
 

@@ -90,6 +90,54 @@ func equalNumber(a, b json.Number) bool {
 	return x.Cmp(y) == 0
 }
 
+// ProjectJSON returns value limited to the fields that shape has, at any depth. Array
+// elements beyond those of shape take the shape of its last one. A value that shape
+// says nothing about, because it is of another kind or shape is an empty array, is
+// returned whole.
+func ProjectJSON(shape, value json.RawMessage) (json.RawMessage, error) {
+	wanted, err := decodeNumbers(shape)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := decodeNumbers(value)
+	if err != nil {
+		return nil, err
+	}
+	return canonicalJSON(project(wanted, actual))
+}
+
+func project(shape, value any) any {
+	switch s := shape.(type) {
+	case map[string]any:
+		if v, ok := value.(map[string]any); ok {
+			return projectObject(s, v)
+		}
+	case []any:
+		if v, ok := value.([]any); ok && len(s) > 0 {
+			return projectArray(s, v)
+		}
+	}
+	return value
+}
+
+func projectObject(shape, value map[string]any) map[string]any {
+	out := map[string]any{}
+	for key, child := range shape {
+		if actual, found := value[key]; found {
+			out[key] = project(child, actual)
+		}
+	}
+	return out
+}
+
+func projectArray(shape, value []any) []any {
+	out := make([]any, len(value))
+	for i := range value {
+		out[i] = project(shape[min(i, len(shape)-1)], value[i])
+	}
+	return out
+}
+
 // MergeJSON lays overlay over base: objects merge by key, arrays of objects merge
 // by position and every other overlay value wins. Each document must be an object
 // or empty. An empty one adds nothing, and two of them give nil.

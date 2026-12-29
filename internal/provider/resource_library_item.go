@@ -80,9 +80,13 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 			},
 			"catalog_entry_id": schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				MarkdownDescription: "ID of the catalog entry that the item installs, such as the app of an Auto App. " +
-					"Changing it replaces the item.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
+					"Changing it replaces the item. Removing it from the configuration changes nothing.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
 			},
 			"label": schema.StringAttribute{
 				Optional:            true,
@@ -95,7 +99,8 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 			"configuration": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "Settings of the item as a JSON object, written with `jsonencode` and the field " +
-					"names of the Iru API. Secrets are refused here and go in `configuration_wo`.",
+					"names of the Iru API. Secrets are refused here and go in `configuration_wo`. An import stores " +
+					"every value that Iru returns, except the secrets that the provider knows.",
 				PlanModifiers: []planmodifier.String{keepEquivalentJSON{}},
 			},
 			"self_service": schema.StringAttribute{
@@ -114,14 +119,16 @@ func (r *libraryItemResource) Schema(ctx context.Context, req resource.SchemaReq
 				Optional:  true,
 				WriteOnly: true,
 				MarkdownDescription: "The secret fields of `configuration` as a JSON object, written with `jsonencode`. " +
-					"They are merged into `configuration` when sent and never stored in state. Objects merge by key. " +
+					"They are merged into `configuration` whenever it is sent, and never stored in state. Objects merge by key. " +
 					"Arrays of objects merge by position and must have the same length. Put only secrets here, and set " +
 					"`configuration_wo_version`. Requires Terraform 1.11 or later.",
 			},
 			"configuration_wo_version": schema.Int64Attribute{
 				Optional: true,
-				MarkdownDescription: "Version of `configuration_wo`. The secrets are sent on create and whenever this " +
-					"number changes, so change it to send new ones.",
+				MarkdownDescription: "Version of `configuration_wo`. Terraform cannot see that a secret changed, so " +
+					"change this number to send the secrets again. They are also sent on create and whenever " +
+					"`configuration` changes. When you add `configuration_wo` to an existing item, it is sent " +
+					"only with a new version or a changed `configuration`.",
 			},
 		},
 	}
@@ -147,7 +154,7 @@ func (r *libraryItemResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(config.check()...)
+	resp.Diagnostics.Append(config.check(plan.CatalogEntryID)...)
 	resp.Diagnostics.Append(checkCreatable(config.Type)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -202,7 +209,7 @@ func (r *libraryItemResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(config.check()...)
+	resp.Diagnostics.Append(config.check(plan.CatalogEntryID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

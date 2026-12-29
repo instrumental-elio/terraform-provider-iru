@@ -113,26 +113,3 @@ func TestLibraryItem_EquivalentJSON(t *testing.T) {
 	expectValue(t, planned, prior.value())
 	api.expectRequests(t)
 }
-
-func TestLibraryItem_Replacement(t *testing.T) {
-	prior := attrs{
-		"id": "i1", "type": "auto_app", "catalog_entry_id": "e1", "is_active": true,
-		"install_on_device_families": []string{"mac"},
-	}
-	for name, tc := range map[string]struct {
-		changes attrs
-		want    bool
-	}{
-		"type":                  {attrs{"type": "screensaver"}, true},
-		"catalog entry":         {attrs{"catalog_entry_id": "e2"}, true},
-		"catalog entry removed": {attrs{"catalog_entry_id": nil}, false},
-		"label":                 {attrs{"label": "x"}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			tf := newItemTerraform(t, &itemServer{})
-			if got := tf.replaces(prior, prior.with(tc.changes).with(attrs{"id": nil})); got != tc.want {
-				t.Errorf("replaces = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}

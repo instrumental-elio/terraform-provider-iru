@@ -39,6 +39,41 @@ func TestFirstMismatch(t *testing.T) {
 	}
 }
 
+func TestProjectJSON(t *testing.T) {
+	cases := []struct{ name, shape, value, want string }{
+		{"only fields of the shape", `{"a":1,"b":{"c":2}}`, `{"b":{"d":4,"c":3},"a":5,"e":6}`, `{"a":5,"b":{"c":3}}`},
+		{"field that is gone", `{"a":1,"b":{"c":2}}`, `{"b":{}}`, `{"b":{}}`},
+		{"array by position", `{"u":[{"a":1},{"b":1}]}`, `{"u":[{"a":2,"b":2},{"a":3,"b":3}]}`, `{"u":[{"a":2},{"b":3}]}`},
+		{"longer array", `{"u":[{"a":1},{"b":1}]}`, `{"u":[{"a":2},{"b":2},{"a":3,"b":3},{"a":4}]}`,
+			`{"u":[{"a":2},{"b":2},{"b":3},{}]}`},
+		{"shorter array", `{"u":[{"a":1},{"b":1}]}`, `{"u":[{"a":2,"b":2}]}`, `{"u":[{"a":2}]}`},
+		{"empty prior array", `{"u":[]}`, `{"u":[{"a":1}]}`, `{"u":[{"a":1}]}`},
+		{"nested arrays", `[[{"a":1}]]`, `[[{"a":2,"b":2}],[{"a":3,"b":3}]]`, `[[{"a":2}],[{"a":3}]]`},
+		{"scalar became object", `{"a":1}`, `{"a":{"b":2}}`, `{"a":{"b":2}}`},
+		{"object became scalar", `{"a":{"b":2}}`, `{"a":"x"}`, `{"a":"x"}`},
+		{"object became array", `{"a":{"b":2}}`, `{"a":[1]}`, `{"a":[1]}`},
+		{"null became object", `null`, `{"b":1,"a":2}`, `{"a":2,"b":1}`},
+		{"number text", `{"v":1,"n":1}`, `{"v":26.10,"n":12345678901234567890}`, `{"n":12345678901234567890,"v":26.10}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ProjectJSON(json.RawMessage(tc.shape), json.RawMessage(tc.value))
+			if err != nil || string(got) != tc.want {
+				t.Errorf("ProjectJSON = %s, %v, want %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectJSON_InvalidDocument(t *testing.T) {
+	for _, documents := range [][2]string{{`{"p":hunter2}`, `{}`}, {`{}`, `{"p":hunter2}`}} {
+		_, err := ProjectJSON(json.RawMessage(documents[0]), json.RawMessage(documents[1]))
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("ProjectJSON(%q) error = %v", documents, err)
+		}
+	}
+}
+
 func TestMergeJSON(t *testing.T) {
 	cases := []struct{ name, base, overlay, want string }{
 		{"objects by key", `{"a":{"b":1,"c":2},"d":3}`, `{"a":{"e":4}}`, `{"a":{"b":1,"c":2,"e":4},"d":3}`},

@@ -51,6 +51,20 @@ func (f jsonField) mismatch(itemType string, current types.String) (string, erro
 	return f.name + strings.TrimSuffix(pointer, "/"), nil
 }
 
+// refreshed returns the value of f after a read: f itself while current, from Iru, has
+// all of its fields, or else the values that current has for them.
+func (f jsonField) refreshed(itemType string, current types.String) (types.String, error) {
+	mismatch, err := f.mismatch(itemType, current)
+	if err != nil || mismatch == "" {
+		return *f.value, err
+	}
+	if current.IsNull() {
+		return current, nil
+	}
+	managed, err := client.ProjectJSON(json.RawMessage(f.value.ValueString()), json.RawMessage(current.ValueString()))
+	return types.StringValue(string(managed)), err
+}
+
 // changedJSON returns the planned document, or nil when it is not managed or prior
 // holds the same one.
 func changedJSON(planned, prior types.String) json.RawMessage {

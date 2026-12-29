@@ -97,12 +97,13 @@ func (m *libraryItemModel) refresh(item *client.LibraryItem) (libraryItemModel, 
 }
 
 // keepManaged limits m, as read from Iru, to what prior manages. A JSON attribute
-// keeps its prior text while Iru holds the same value for each of its fields.
+// keeps its prior text while Iru holds the same value for each of its fields. If not,
+// it takes the values of Iru for those fields only: another field may hold a value
+// that was sent from configuration_wo.
 func (m *libraryItemModel) keepManaged(prior libraryItemModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.ConfigurationWOVersion = prior.ConfigurationWOVersion
 	for _, field := range []struct{ prior, current *types.String }{
-		{&prior.CatalogEntryID, &m.CatalogEntryID},
 		{&prior.Label, &m.Label},
 		{&prior.IconID, &m.IconID},
 	} {
@@ -112,13 +113,11 @@ func (m *libraryItemModel) keepManaged(prior libraryItemModel) diag.Diagnostics 
 	}
 	current := m.jsonFields()
 	for i, field := range prior.jsonFields() {
-		mismatch, err := field.mismatch(m.Type.ValueString(), *current[i].value)
+		value, err := field.refreshed(m.Type.ValueString(), *current[i].value)
 		if err != nil {
 			diags.AddAttributeError(path.Root(field.name), "Error comparing with Iru", err.Error())
 		}
-		if mismatch == "" {
-			*current[i].value = *field.value
-		}
+		*current[i].value = value
 	}
 	return diags
 }
@@ -129,16 +128,7 @@ func (m *libraryItemModel) keepManaged(prior libraryItemModel) diag.Diagnostics 
 func (m *libraryItemModel) settle(item *client.LibraryItem) diag.Diagnostics {
 	// A field that cannot be converted is null, and so is reported as a difference.
 	current, _ := libraryItemFromAPI(item)
-	m.ID = current.ID
-	if m.Name.IsUnknown() {
-		m.Name = current.Name
-	}
-	if m.IsActive.IsUnknown() {
-		m.IsActive = current.IsActive
-	}
-	if m.InstallOnDeviceFamilies.IsUnknown() {
-		m.InstallOnDeviceFamilies = current.InstallOnDeviceFamilies
-	}
+	m.fillUnknown(current)
 	var diags diag.Diagnostics
 	difference, err := m.firstDifference(current)
 	switch {
@@ -150,6 +140,25 @@ func (m *libraryItemModel) settle(item *client.LibraryItem) diag.Diagnostics {
 				"Run terraform plan to see the difference.", item.ID, difference))
 	}
 	return diags
+}
+
+// fillUnknown takes the values that were not known in the plan m from current.
+func (m *libraryItemModel) fillUnknown(current libraryItemModel) {
+	if m.ID.IsUnknown() {
+		m.ID = current.ID
+	}
+	if m.CatalogEntryID.IsUnknown() {
+		m.CatalogEntryID = current.CatalogEntryID
+	}
+	if m.Name.IsUnknown() {
+		m.Name = current.Name
+	}
+	if m.IsActive.IsUnknown() {
+		m.IsActive = current.IsActive
+	}
+	if m.InstallOnDeviceFamilies.IsUnknown() {
+		m.InstallOnDeviceFamilies = current.InstallOnDeviceFamilies
+	}
 }
 
 // firstDifference returns the path of the first configured value that current does not
@@ -184,7 +193,7 @@ func (m *libraryItemModel) firstDifference(current libraryItemModel) (string, er
 func (m *libraryItemModel) createInput(ctx context.Context, secrets types.String) (client.LibraryItemInput, diag.Diagnostics) {
 	in, diags := m.changesFrom(ctx, libraryItemModel{}, secrets)
 	in.Type = m.Type.ValueString()
-	if !m.CatalogEntryID.IsNull() {
+	if isKnown(m.CatalogEntryID) {
 		in.CatalogReference = &client.CatalogReference{EntryID: m.CatalogEntryID.ValueString()}
 	}
 	return in, diags
@@ -219,11 +228,17 @@ func (m *libraryItemModel) changesFrom(ctx context.Context, prior libraryItemMod
 	return in, diags
 }
 
-// changedConfiguration returns the configuration to send, or nil. Iru keeps a secret
-// that is left out, so secrets are sent only with a new version.
+// changedConfiguration returns the configuration to send, or nil when neither it nor
+// the version of the secrets changed. The secrets always go with it: Iru replaces a
+// nested object whole when the field that chooses its kind, such as mode, is sent, and
+// then requires its secret. It also replaces arrays whole.
 func (m *libraryItemModel) changedConfiguration(prior libraryItemModel, secrets types.String) (json.RawMessage, error) {
-	if secrets.IsNull() || m.ConfigurationWOVersion.Equal(prior.ConfigurationWOVersion) {
-		return changedJSON(m.Configuration, prior.Configuration), nil
+	configuration := changedJSON(m.Configuration, prior.Configuration)
+	if secrets.IsNull() {
+		return configuration, nil
+	}
+	if configuration == nil && m.ConfigurationWOVersion.Equal(prior.ConfigurationWOVersion) {
+		return nil, nil
 	}
 	return client.MergeJSON(json.RawMessage(m.Configuration.ValueString()), json.RawMessage(secrets.ValueString()))
 }

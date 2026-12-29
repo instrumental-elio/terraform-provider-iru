@@ -34,21 +34,28 @@ func (r *libraryItemResource) ValidateConfig(ctx context.Context, req resource.V
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(config.check()...)
+	resp.Diagnostics.Append(config.check(config.CatalogEntryID)...)
 }
 
-// check validates m, a configuration.
-func (m *libraryItemModel) check() diag.Diagnostics {
+// check validates m, a configuration. catalogEntryID is the planned one if there is a
+// plan, because an item keeps its entry when the configuration leaves it out.
+func (m *libraryItemModel) check(catalogEntryID types.String) diag.Diagnostics {
 	diags := checkItemType(m.Type)
-	if isKnown(m.Name) && isKnown(m.CatalogEntryID) {
-		diags.AddAttributeError(path.Root("name"), "Name set on a catalog item",
-			"The catalog sets the name of an item with catalog_entry_id. Remove name, and use label to tell items apart.")
-	}
+	diags.Append(checkName(m.Name, catalogEntryID)...)
 	if isKnown(m.ConfigurationWO) && m.ConfigurationWOVersion.IsNull() {
 		diags.AddAttributeError(path.Root("configuration_wo_version"), "Missing configuration_wo_version",
 			"configuration_wo needs configuration_wo_version, a number to change whenever the secrets change.")
 	}
 	diags.Append(m.checkJSON()...)
+	return diags
+}
+
+func checkName(name, catalogEntryID types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if isKnown(name) && isKnown(catalogEntryID) {
+		diags.AddAttributeError(path.Root("name"), "Name set on a catalog item",
+			"The catalog sets the name of an item with catalog_entry_id. Remove name, and use label to tell items apart.")
+	}
 	return diags
 }
 
@@ -118,21 +125,24 @@ func checkCreatable(itemType types.String) diag.Diagnostics {
 	return diags
 }
 
-// ModifyPlan refuses a create that Iru would refuse, and plans no name for a catalog item.
+// ModifyPlan refuses what Iru would refuse, and plans no name for a catalog item.
 func (r *libraryItemResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	var prior, plan *libraryItemModel
-	var configuredName types.String
+	var prior, plan, config *libraryItemModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() || plan == nil {
 		return
 	}
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("name"), &configuredName)...)
-	// Terraform plans a replacement twice, the second time without the prior state.
+	catalogEntryID := plan.CatalogEntryID
+	// Terraform plans a replacement twice, the second time without the prior state. In
+	// the first, an entry that is not configured is still the one of the old item.
 	if prior == nil || !plan.Type.Equal(prior.Type) {
 		resp.Diagnostics.Append(checkCreatable(plan.Type)...)
+		catalogEntryID = config.CatalogEntryID
 	}
-	if configuredName.IsNull() && isKnown(plan.CatalogEntryID) {
+	resp.Diagnostics.Append(checkName(config.Name, catalogEntryID)...)
+	if config.Name.IsNull() && isKnown(catalogEntryID) {
 		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("name"), types.StringNull())...)
 	}
 }

@@ -48,6 +48,17 @@ func TestLibraryItem_EchoedSecretStaysOut(t *testing.T) {
 	expectNoSecret(t, state, diags, "hunter2")
 }
 
+// A value that is only in configuration_wo, but is not a listed secret, stays out of
+// state when another field changes in Iru.
+func TestLibraryItem_DriftLeavesOutUnlistedSecret(t *testing.T) {
+	api := &itemServer{item: itemJSON("screensaver", `{"idle":9,"token":"hunter2","list":[{"a":1,"token":"hunter2"}]}`, ``)}
+	prior := screensaverState.with(attrs{"configuration": `{"idle":5,"list":[{"a":1}]}`, "configuration_wo_version": 1})
+	state, diags := newItemTerraform(t, api).read(prior)
+	expectNoDiagnostics(t, diags)
+	expectNoSecret(t, state, diags, "hunter2")
+	expectValue(t, state, prior.with(attrs{"configuration": `{"idle":9,"list":[{"a":1}]}`}).value())
+}
+
 const (
 	shortSecret, longSecret = "pa\"ss", "pa\"ss/é😀\\n\nword"
 	escapedSecret           = `pa\"ss\/\u00E9\ud83d\ude00\\n\nword`
@@ -97,23 +108,30 @@ func TestLibraryItem_ErrorHidesLargeSecret(t *testing.T) {
 	}
 }
 
+const mergedAirplay = `{"configuration":{"security":{"mode":"password","password":"hunter2"}}}`
+
+var airplayUpdates = map[string]struct {
+	prior, changes attrs
+	want           itemRequest
+}{
+	"same version":           {airplayState, attrs{"configuration_wo": `{"security":{"password":"new"}}`}, getItem()},
+	"same version, new name": {airplayState, attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
+	"same version, new configuration": {airplayState, attrs{"configuration": `{"security":{"mode":"x"}}`},
+		patchItem(`{"configuration":{"security":{"mode":"x","password":"hunter2"}}}`)},
+	"null for a secret": {airplayState, attrs{"configuration": `{"security":{"password":null}}`},
+		patchItem(`{"configuration":{"security":{"password":"hunter2"}}}`)},
+	"new configuration without secrets": {airplayState,
+		attrs{"configuration": `{"security":{"mode":"x","password":null}}`, "configuration_wo": nil},
+		patchItem(`{"configuration":{"security":{"mode":"x","password":null}}}`)},
+	"new version":         {airplayState, attrs{"configuration_wo_version": 2}, patchItem(mergedAirplay)},
+	"first version":       {airplayState.with(attrs{"configuration_wo_version": nil}), nil, patchItem(mergedAirplay)},
+	"only secrets":        {airplayState, attrs{"configuration": nil, "configuration_wo_version": 2}, patchItem(`{"configuration":{"security":{"password":"hunter2"}}}`)},
+	"secrets removed":     {airplayState, attrs{"configuration_wo": nil, "configuration_wo_version": nil}, getItem()},
+	"version without any": {airplayState, attrs{"configuration_wo": nil, "configuration_wo_version": 2}, getItem()},
+}
+
 func TestLibraryItem_SecretsSentOnVersionChange(t *testing.T) {
-	const merged = `{"configuration":{"security":{"mode":"password","password":"hunter2"}}}`
-	cases := map[string]struct {
-		prior, changes attrs
-		want           itemRequest
-	}{
-		"same version":           {airplayState, attrs{"configuration_wo": `{"security":{"password":"new"}}`}, getItem()},
-		"same version, new name": {airplayState, attrs{"name": "New"}, patchItem(`{"name":"New"}`)},
-		"same version, new configuration": {airplayState, attrs{"configuration": `{"security":{"mode":"x"}}`},
-			patchItem(`{"configuration":{"security":{"mode":"x"}}}`)},
-		"new version":         {airplayState, attrs{"configuration_wo_version": 2}, patchItem(merged)},
-		"first version":       {airplayState.with(attrs{"configuration_wo_version": nil}), nil, patchItem(merged)},
-		"only secrets":        {airplayState, attrs{"configuration": nil, "configuration_wo_version": 2}, patchItem(`{"configuration":{"security":{"password":"hunter2"}}}`)},
-		"secrets removed":     {airplayState, attrs{"configuration_wo": nil, "configuration_wo_version": nil}, getItem()},
-		"version without any": {airplayState, attrs{"configuration_wo": nil, "configuration_wo_version": 2}, getItem()},
-	}
-	for name, tc := range cases {
+	for name, tc := range airplayUpdates {
 		t.Run(name, func(t *testing.T) {
 			api := &itemServer{item: airplayInIru}
 			state, diags := newItemTerraform(t, api).apply(tc.prior, airplay.with(tc.changes))

@@ -153,7 +153,7 @@ func (tf itemTerraform) plan(prior, config attrs) (tftypes.Value, []*tfprotov6.D
 
 func propose(prior, config attrs) tftypes.Value {
 	proposed := config.with(attrs{"configuration_wo": nil})
-	for _, name := range []string{"id", "name", "is_active", "install_on_device_families"} {
+	for _, name := range []string{"id", "name", "is_active", "install_on_device_families", "catalog_entry_id"} {
 		if proposed[name] == nil {
 			proposed[name] = prior[name]
 		}

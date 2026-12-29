@@ -32,10 +32,10 @@ Only what you write is managed. A field left out of `configuration`, `self_servi
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Changing it replaces the item.
-- `configuration` (String) Settings of the item as a JSON object, written with `jsonencode` and the field names of the Iru API. Secrets are refused here and go in `configuration_wo`.
-- `configuration_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret fields of `configuration` as a JSON object, written with `jsonencode`. They are merged into `configuration` when sent and never stored in state. Objects merge by key. Arrays of objects merge by position and must have the same length. Put only secrets here, and set `configuration_wo_version`. Requires Terraform 1.11 or later.
-- `configuration_wo_version` (Number) Version of `configuration_wo`. The secrets are sent on create and whenever this number changes, so change it to send new ones.
+- `catalog_entry_id` (String) ID of the catalog entry that the item installs, such as the app of an Auto App. Changing it replaces the item. Removing it from the configuration changes nothing.
+- `configuration` (String) Settings of the item as a JSON object, written with `jsonencode` and the field names of the Iru API. Secrets are refused here and go in `configuration_wo`. An import stores every value that Iru returns, except the secrets that the provider knows.
+- `configuration_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret fields of `configuration` as a JSON object, written with `jsonencode`. They are merged into `configuration` whenever it is sent, and never stored in state. Objects merge by key. Arrays of objects merge by position and must have the same length. Put only secrets here, and set `configuration_wo_version`. Requires Terraform 1.11 or later.
+- `configuration_wo_version` (Number) Version of `configuration_wo`. Terraform cannot see that a secret changed, so change this number to send the secrets again. They are also sent on create and whenever `configuration` changes. When you add `configuration_wo` to an existing item, it is sent only with a new version or a changed `configuration`.
 - `icon_id` (String) ID of the icon of the item.
 - `install_on_device_families` (Set of String) Device families the item is installed on, such as `mac`.
 - `is_active` (Boolean) Whether the item is active.
