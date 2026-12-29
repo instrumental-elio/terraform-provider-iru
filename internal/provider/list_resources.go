@@ -194,7 +194,7 @@ func NewDeviceNoteListResource() list.ListResource {
 			for _, d := range devices {
 				notes, err := c.ListDeviceNotes(ctx, d.ID)
 				if err != nil {
-					return nil, err
+					return nil, fmt.Errorf("notes of device %s: %w", d.ID, err)
 				}
 				for i := range notes {
 					m := &deviceNoteModel{DeviceID: types.StringValue(d.ID), Content: types.StringNull()}

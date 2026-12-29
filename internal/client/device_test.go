@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -127,5 +128,17 @@ func TestListDeviceNotes_None(t *testing.T) {
 	notes, err := c.ListDeviceNotes(context.Background(), "d1")
 	if err != nil || len(notes) != 0 {
 		t.Fatalf("list = %+v, %v; want none", notes, err)
+	}
+}
+
+// Iru sends the notes even when there are none, so an answer without them is an error.
+func TestListDeviceNotes_NoNotesInAnswer(t *testing.T) {
+	for _, answer := range []string{`{"device_id":"d1"}`, `{"device_id":"d1","notes":null}`, ``} {
+		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(answer))
+		}))
+		if notes, err := c.ListDeviceNotes(context.Background(), "d1"); !errors.Is(err, errNoData) {
+			t.Errorf("%q: list = %+v, %v; want errNoData", answer, notes, err)
+		}
 	}
 }

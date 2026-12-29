@@ -219,3 +219,19 @@ func TestListResources_AssignmentMapCarriesRules(t *testing.T) {
 		t.Errorf("name filter: got %d results, want none", len(got))
 	}
 }
+
+// With one request per device, the error must say which device failed.
+func TestListResources_NotesErrorNamesDevice(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/devices":
+			_, _ = w.Write([]byte(`[{"device_id":"d1"},{"device_id":"d2"}]`))
+		case "/api/v1/devices/d1/notes":
+			_, _ = w.Write([]byte(`{"device_id":"d1","notes":[]}`))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	})
+	_, diags := query(t, "iru_device_note", "device_id", api, 100)
+	expectDiagnostic(t, diags, isError, "device d2: iru API error: status=403")
+}

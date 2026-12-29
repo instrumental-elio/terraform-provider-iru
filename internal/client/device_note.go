@@ -24,13 +24,16 @@ func notePath(deviceID, noteID string) string {
 }
 
 // ListDeviceNotes returns every note on a device. The endpoint returns an object
-// with the notes, also when there are none.
+// with the notes, also when there are none, so an answer without them is an error.
 func (c *Client) ListDeviceNotes(ctx context.Context, deviceID string) ([]DeviceNote, error) {
 	var out struct {
 		Notes []DeviceNote `json:"notes"`
 	}
 	if err := c.DoJSON(ctx, "GET", notesPath(deviceID), nil, &out); err != nil {
 		return nil, err
+	}
+	if out.Notes == nil {
+		return nil, errNoData
 	}
 	return out.Notes, nil
 }
